@@ -382,7 +382,7 @@ function worldPerPixel() {
   return 0.022 * (window.innerWidth < 500 ? 1 : 0.8) * (390 / Math.max(300, window.innerWidth)) * (window.innerWidth / 390) * 1.0 * 1.35;
 }
 canvas.addEventListener('pointerdown', (e) => {
-  if (mode !== 'run' && mode !== 'fight') return;
+  if (mode !== 'run') return;
   dragging = true; dragStartX = e.clientX; dragStartTarget = run.targetX;
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
   AudioFX.unlock();
@@ -408,6 +408,7 @@ function startFight() {
   // place monsters relative to crew front
   const front = run.z;
   run.fightFront = front;
+  run.fightX = run.x; // monsters line up opposite the crew wherever it stopped
   if (isBossFight(run.fightNo)) { banner('⚔️ BOSS: Ogre Warlord!', 2.2); AudioFX.boss(); }
   else banner('Fight ' + run.fightNo, 1.0);
   updateHud();
@@ -451,7 +452,7 @@ function crewTurn() {
   run.kills += kills;
   if (total > 0) {
     const mz = monsterCenterZ();
-    floatText('-' + Math.round(total), run.x * 0.3, 3.2, mz, 'dmg-enemy');
+    floatText('-' + Math.round(total), run.x, 3.2, mz, 'dmg-enemy');
     AudioFX.swing();
   }
   // boss phase change
@@ -915,13 +916,14 @@ function drawUnits(t, dt) {
       const bob = Math.sin(t * 5 + m.anim) * 0.04;
       const lz = Math.sin(m.lunge * Math.PI) * 0.9;
       const key = m.kind === 'boss' ? 'boss' : m.kind + (m.armoured ? 'A' : '');
+      const mx = mode === 'run' ? run.x : (run.fightX || 0);
       const sc = m.kind === 'boss' ? 1 : 1;
       let tint = null;
       if (m.hit > 0.3) tint = TINT_HIT;
       else if (m.enraged) tint = [1.5, 0.7, 0.6];
-      pools[key].push(m.ox, bob, base - 5.5 + m.oz + lz, Math.PI, sc, sc, sc, tint);
+      pools[key].push(m.ox + mx, bob, base - 5.5 + m.oz + lz, Math.PI, sc, sc, sc, tint);
       const sr = MONSTERS[m.kind].r * 2.2;
-      shadows.push(m.ox, 0.015, base - 5.5 + m.oz + lz, 0, sr, 1, sr);
+      shadows.push(m.ox + mx, 0.015, base - 5.5 + m.oz + lz, 0, sr, 1, sr);
     }
   } else {
     // menu backdrop: a small idle crew

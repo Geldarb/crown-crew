@@ -3,5 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "description": "Crown Crew v0.1 - a cartoon medieval crowd-runner roguelike (static site)",
-  "scripts": { "start": "python3 -m http.server 8000 --directory public" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "type": "module"
 }
