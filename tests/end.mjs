@@ -1,0 +1,13 @@
+import { chromium } from '/usr/local/lib/pnpm/5/.pnpm/playwright@1.63.0-alpha-2026-08-31/node_modules/playwright/index.mjs';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 390, height: 664 } });
+p.on('pageerror', e => console.log('ERR', e.message));
+await p.goto('http://localhost:8123/index.html?test=1');
+await p.waitForTimeout(1000);
+await p.click('#btnPlay');
+await p.evaluate(() => __cc.killCrew());
+await p.waitForTimeout(4000);
+console.log(await p.evaluate(() => document.getElementById('tally').outerHTML));
+console.log(await p.evaluate(() => { const t = document.getElementById('tally'); const cs = getComputedStyle(t); const l = t.querySelector('.line'); return JSON.stringify({ h: t.clientHeight, op: cs.opacity, line: l && getComputedStyle(l).opacity, cls: l && l.className, color: l && getComputedStyle(l).color }); }));
+await p.screenshot({ path: 'shots/end2.png' });
+await b.close();

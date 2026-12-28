@@ -1,0 +1,16 @@
+import { chromium } from '/usr/local/lib/pnpm/5/.pnpm/playwright@1.63.0-alpha-2026-08-31/node_modules/playwright/index.mjs';
+const url = process.argv[2] || 'http://localhost:8123/index.html?test=1&seed=7';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+const errs = [];
+p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+p.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
+await p.goto(url);
+await p.waitForTimeout(2500);
+await p.screenshot({ path: 'shots/menu.png' });
+await p.click('#btnPlay');
+await p.waitForTimeout(2500);
+await p.screenshot({ path: 'shots/run.png' });
+console.log(JSON.stringify(await p.evaluate(() => ({ mode: __cc.mode, x: __cc.run.x, dist: __cc.run.dist, crew: __cc.crewAlive(), fps: __cc.perf.fps }))));
+console.log('errors', errs);
+await b.close();

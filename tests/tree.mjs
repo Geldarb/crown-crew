@@ -1,0 +1,16 @@
+import { chromium } from '/usr/local/lib/pnpm/5/.pnpm/playwright@1.63.0-alpha-2026-08-31/node_modules/playwright/index.mjs';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 390, height: 664 } });
+p.on('pageerror', e => console.log('ERR', e.message));
+await p.goto('http://localhost:8123/index.html?test=1');
+await p.evaluate(() => localStorage.setItem('crowncrew.save.v1', JSON.stringify({ crowns: 500, tree: {}, ach: { boss1: true } })));
+await p.reload(); await p.waitForTimeout(800);
+await p.click('#btnTree'); await p.waitForTimeout(300);
+await p.screenshot({ path: 'shots/tree.png' });
+await p.click('.node[data-id=root]'); await p.click('.node[data-id=str1]'); await p.click('.node[data-id=hp1]');
+await p.waitForTimeout(200);
+await p.screenshot({ path: 'shots/tree2.png' });
+console.log(await p.evaluate(() => localStorage.getItem('crowncrew.save.v1')));
+await p.reload(); await p.waitForTimeout(800);
+console.log('after reload', await p.evaluate(() => JSON.stringify(__cc.save)));
+await b.close();
