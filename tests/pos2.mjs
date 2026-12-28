@@ -1,0 +1,13 @@
+import { chromium } from '/usr/local/lib/pnpm/5/.pnpm/playwright@1.63.0-alpha-2026-08-31/node_modules/playwright/index.mjs';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 390, height: 664 } });
+await p.goto('http://localhost:8000/index.html?test=1&seed=9');
+await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(1000);
+await p.click('#btnPlay'); await p.waitForTimeout(300);
+await p.evaluate(() => { const D = __cc.D, run = __cc.run; D.applyCard(run, { kind: 'recruit' }); });
+console.log(await p.evaluate(() => JSON.stringify(__cc.run.team)));
+await p.evaluate(() => __cc.jumpToFight(4));
+await p.waitForTimeout(2500);
+console.log(await p.evaluate(() => JSON.stringify(__cc.run.team.map(m => ({ cls: m.cls, x: m.x, z: m.z, lunge: m.lunge, hit: m.hit, bob: m.bob, anim: m.anim })))));
+await p.screenshot({ path: 'shots/pos3.png' });
+await b.close();

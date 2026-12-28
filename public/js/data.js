@@ -309,6 +309,7 @@ export function grantXp(team, amount, bonus) {
 
 export function promote(m, cls, bonus) {
   m.cls = cls; m.pendingClass = false;
+  if (m.level >= 10 && ADVANCE[m.cls]) m.pendingAdvance = true;
   recalc(m, bonus);
   m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.3);
 }

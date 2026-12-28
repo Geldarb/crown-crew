@@ -1,9 +1,10 @@
-// Crown Crew v0.1 - main game
+// Crown Crew v0.2 - main game (small warband)
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
+import * as D from './data.js';
 import {
-  VERSION, UNITS, MONSTERS, BIOMES, TREE, loadSave, writeSave, nodeState, buyNode, nodeCost,
-  bonuses, actOf, isBossFight, enemyScale, encounterFor, crownsFor, levelOf,
+  VERSION, MONSTERS, BIOMES, TREE, loadSave, writeSave, nodeState, buyNode,
+  bonuses, actOf, isBossFight, crownsFor, levelOf,
 } from './data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -130,9 +131,18 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vect
 const _up = new THREE.Vector3(0, 1, 0);
 
 const pools = {
-  peasant: new Pool(M.peasantGeo(), 256),
-  knight: new Pool(M.knightGeo(), 128),
-  spearman: new Pool(M.spearmanGeo(), 64),
+  peasant: new Pool(M.peasantGeo(), 8),
+  knight: new Pool(M.knightGeo(), 8),
+  spearman: new Pool(M.spearmanGeo(), 8),
+  monk: new Pool(M.monkGeo(), 8),
+  berserker: new Pool(M.berserkerGeo(), 8),
+  paladin: new Pool(M.paladinGeo(), 8),
+  halberdier: new Pool(M.halberdierGeo(), 8),
+  abbot: new Pool(M.abbotGeo(), 8),
+  warlord: new Pool(M.warlordGeo(), 8),
+  gSword: new Pool(M.gearSwordGeo(), 8),
+  gShield: new Pool(M.gearShieldGeo(), 8),
+  gHelmet: new Pool(M.gearHelmetGeo(), 8),
   goblin: new Pool(M.goblinGeo(false), 256),
   goblinA: new Pool(M.goblinGeo(true), 128),
   troll: new Pool(M.trollGeo(false), 64),
@@ -181,22 +191,30 @@ for (const sx of [-ROAD_HALF, ROAD_HALF]) { const e = new THREE.Mesh(edgeGeo, ed
 
 // ---------------- World constants ----------------
 const CREW_SPEED = 7.5; // units per second (1 unit = 1 m)
-const SPACING = 0.78;
-const ROW_GAP = 0.85;
-const MAX_COLS = 11;
+const SLOT_POS = [
+  { ox: -1.5, oz: 0 }, { ox: 0, oz: 0 }, { ox: 1.5, oz: 0 }, // front row (3)
+  { ox: -0.8, oz: 1.9 }, { ox: 0.8, oz: 1.9 },               // back row (2)
+];
 
 // ---------------- Run state ----------------
-let mode = 'menu'; // menu | run | fight | cards | end
+let mode = 'menu'; // menu | run | fight | cards | pick | class | form | end
 let paused = false;
 let simScale = 1;
 let run = null;
 let biomeIdx = 0;
 
+function decorate(m) {
+  m.x = run ? run.x : 0; m.z = run ? run.z : 0;
+  m.anim = Math.random() * 6.28; m.bob = Math.random() * 6.28;
+  m.lunge = 0; m.hit = 0; m.acted = 0;
+  return m;
+}
+
 function newRun() {
   const b = bonuses(save);
   run = {
     z: 0, x: 0, targetX: 0, dist: 0,
-    crew: [], dead: [],
+    team: [], crew: null,
     bonus: b,
     atkBuff: 1, shield: 0,
     fightNo: 1, fightsWon: 0, kills: 0, bosses: 0,
@@ -206,50 +224,38 @@ function newRun() {
     speed: save.speed || 1,
     time: 0, fightTime: 0,
     crownsRun: 0,
-    phase: 'crew', phaseT: 0, round: 0, intro: 0,
-    cards: null, picksLeft: 0, picked: [],
+    phase: 'crew', phaseT: 0, round: 0,
+    cards: null, picksLeft: 0, picked: [], pendingCard: null, pendingIdx: -1,
+    lastRecruitOffer: null,
     bossEnraged: false,
     stats: { stalls: 0 },
+    queue: [], // pending class choices / promotions to show
+    formReturn: 'run',
   };
-  for (let i = 0; i < b.start; i++) addCrew('peasant');
-  for (let i = 0; i < b.knights; i++) addCrew('knight');
+  run.crew = run.team; // alias used by some helpers
+  run.team.push(decorate(D.makeMember(1, b.startLevel, b)));
+  if (rng() < b.companion) run.team.push(decorate(D.makeMember(0, 1, b)));
+  for (const m of run.team) if (m.pendingClass) run.queue.push(m.id);
   layoutCrew();
   biomeIdx = 0;
   applyBiome(0, true);
   spawnAhead();
 }
 
-function addCrew(type) {
-  const u = UNITS[type];
-  const maxHp = u.hp * run.bonus.hp;
-  run.crew.push({ type, hp: maxHp, maxHp, x: run.x, z: run.z, ox: 0, oz: 0, anim: Math.random() * 6.28, lunge: 0, hit: 0, alive: true, bob: Math.random() * 6.28 });
-}
-
 function layoutCrew() {
-  // peasants at the front, knights behind, spearmen at the very back
-  const order = { peasant: 0, knight: 1, spearman: 2 };
-  const alive = run.crew.filter(c => c.alive);
-  alive.sort((a, b) => order[a.type] - order[b.type]);
-  const n = alive.length;
-  const cols = Math.max(1, Math.min(MAX_COLS, Math.ceil(Math.sqrt(n * 1.6))));
-  alive.forEach((c, i) => {
-    const row = Math.floor(i / cols);
-    const inRow = Math.min(cols, n - row * cols);
-    const col = i - row * cols;
-    c.ox = (col - (inRow - 1) / 2) * SPACING;
-    c.oz = row * ROW_GAP;
-    c.row = row;
-  });
-  run.rows = Math.ceil(n / cols);
+  for (const c of run.team) {
+    if (c.x == null || Number.isNaN(c.x)) decorate(c);
+    const p = SLOT_POS[c.slot] || SLOT_POS[1];
+    c.ox = p.ox; c.oz = p.oz; c.row = c.slot < 3 ? 0 : 1;
+  }
 }
 
-function crewAlive() { let n = 0; for (const c of run.crew) if (c.alive) n++; return n; }
+function crewAlive() { let n = 0; for (const c of run.team) if (c.alive) n++; return n; }
+function memberById(id) { return run.team.find(m => m.id === id); }
 
 // ---------------- Spawning ----------------
 function spawnAhead() {
-  // stalls between fights
   while (run.nextStallDist < run.dist + 220) {
-    // keep stalls clear of the monster line and of the crew's starting spot
     if (run.nextStallDist < run.nextFightDist - 9 && run.nextStallDist > run.nextFightDist - 80 && run.nextStallDist > run.dist + 5) {
       const kinds = ['smith', 'healer', 'shrine'];
       const kind = kinds[Math.floor(rng() * 3)];
@@ -261,38 +267,31 @@ function spawnAhead() {
   run.stalls = run.stalls.filter(s => s.dist > run.dist - 15);
 }
 
-let pendingEncounter = null;
 function prepareEncounter() {
-  const kinds = encounterFor(run.fightNo, rng);
-  const act = actOf(run.fightNo);
-  const sc = enemyScale(run.fightNo);
-  const armoured = act >= 1;
-  const mons = [];
-  const boss = kinds.includes('boss');
-  const others = kinds.filter(k => k !== 'boss');
-  // layout monsters in rows ahead, facing crew (+z)
-  const cols = Math.max(1, Math.min(9, Math.ceil(Math.sqrt(others.length * 1.5))));
-  others.forEach((k, i) => {
+  const mons = D.makeMonsters(run.fightNo, rng);
+  const boss = mons.find(m => m.kind === 'boss');
+  const others = mons.filter(m => m.kind !== 'boss');
+  // archers stand at the back, trolls in the middle, goblins in front
+  const rank = { goblin: 0, troll: 1, skeleton: 2 };
+  others.sort((a, b) => rank[a.kind] - rank[b.kind]);
+  const cols = Math.max(1, Math.min(5, others.length));
+  others.forEach((m, i) => {
     const row = Math.floor(i / cols), inRow = Math.min(cols, others.length - row * cols), col = i - row * cols;
-    const spacing = k === 'troll' ? 1.6 : 1.0;
-    mons.push(makeMonster(k, (col - (inRow - 1) / 2) * (others.includes('troll') ? 1.45 : 1.0), -row * 1.3, sc, armoured));
+    const spacing = others.some(o => o.kind === 'troll') ? 1.5 : 1.15;
+    m.ox = (col - (inRow - 1) / 2) * spacing;
+    m.oz = -row * 1.35;
+    m.anim = rng() * 6.28; m.lunge = 0; m.hit = 0;
   });
   if (boss) {
-    const depth = Math.ceil(others.length / cols) * 1.3;
-    mons.push(makeMonster('boss', 0, -depth - 1.5, sc, false));
+    const depth = Math.ceil(others.length / cols) * 1.35;
+    boss.ox = 0; boss.oz = -depth - 1.2;
+    boss.anim = 0; boss.lunge = 0; boss.hit = 0;
   }
   run.monsters = mons;
   run.encounterDist = run.nextFightDist;
 }
-function makeMonster(kind, ox, oz, sc, armoured) {
-  const m = MONSTERS[kind];
-  const bossMul = kind === 'boss' ? 1 : 1;
-  const hp = m.hp * sc.hp * (armoured && kind !== 'boss' ? 1.35 : 1) * bossMul;
-  return { kind, ox, oz, hp, maxHp: hp, atk: m.atk * sc.atk * (armoured && kind !== 'boss' ? 1.2 : 1), alive: true, armoured: armoured && kind !== 'boss', anim: rng() * 6.28, lunge: 0, hit: 0, enraged: false };
-}
 
 // ---------------- Biomes ----------------
-const biomeLerp = { t: 1, from: null, to: null };
 function biomeFor(idx) { return BIOMES[idx % BIOMES.length]; }
 function applyBiome(idx, instant) {
   const b = biomeFor(idx);
@@ -347,7 +346,7 @@ const floatPool = [];
 function floatText(text, wx, wy, wz, cls = '') {
   let el = floatPool.find(e => !e.busy);
   if (!el) {
-    if (floatPool.length >= 14) return;
+    if (floatPool.length >= 28) return;
     const d = document.createElement('div');
     d.className = 'float';
     $('app').appendChild(d);
@@ -358,14 +357,17 @@ function floatText(text, wx, wy, wz, cls = '') {
   el.d.textContent = text; el.d.className = 'float ' + cls; el.d.style.opacity = '1';
 }
 const _v = new THREE.Vector3();
+function project(wx, wy, wz) {
+  _v.set(wx, wy, wz).project(camera);
+  return [(_v.x * 0.5 + 0.5) * window.innerWidth, (-_v.y * 0.5 + 0.5) * window.innerHeight, _v.z];
+}
 function updateFloats(dt) {
   for (const el of floatPool) {
     if (!el.busy) continue;
     el.t += dt;
     const life = 1.1;
     if (el.t > life) { el.busy = false; el.d.style.opacity = '0'; continue; }
-    _v.set(el.wx, el.wy + el.t * 1.6, el.wz).project(camera);
-    const x = (_v.x * 0.5 + 0.5) * window.innerWidth, y = (-_v.y * 0.5 + 0.5) * window.innerHeight;
+    const [x, y] = project(el.wx, el.wy + el.t * 1.4, el.wz);
     el.d.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     el.d.style.opacity = String(1 - Math.max(0, el.t - 0.6) / 0.5);
   }
@@ -377,10 +379,6 @@ function banner(text, dur = 1.6) { const b = $('banner'); b.textContent = text; 
 // ---------------- Input: drag steering ----------------
 let dragging = false, dragStartX = 0, dragStartTarget = 0;
 const ROAD_LIMIT = ROAD_HALF - 0.9;
-function worldPerPixel() {
-  // approximate: width of road in pixels at crew depth
-  return 0.022 * (window.innerWidth < 500 ? 1 : 0.8) * (390 / Math.max(300, window.innerWidth)) * (window.innerWidth / 390) * 1.0 * 1.35;
-}
 canvas.addEventListener('pointerdown', (e) => {
   if (mode !== 'run') return;
   dragging = true; dragStartX = e.clientX; dragStartTarget = run.targetX;
@@ -398,170 +396,96 @@ canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 
 // ---------------- Combat ----------------
-const TURN_TIME = 0.62; // seconds per side at 1x
+const TURN_TIME = 0.7; // seconds per side at 1x
 
 function startFight() {
   mode = 'fight';
   run.phase = 'intro'; run.phaseT = 0; run.round = 0;
   run.fightTime = 0;
+  run.fightStart = performance.now();
   layoutCrew();
-  // place monsters relative to crew front
-  const front = run.z;
-  run.fightFront = front;
-  run.fightX = run.x; // monsters line up opposite the crew wherever it stopped
+  run.fightFront = run.z;
+  run.fightX = run.x;
   if (isBossFight(run.fightNo)) { banner('⚔️ BOSS: Ogre Warlord!', 2.2); AudioFX.boss(); }
   else banner('Fight ' + run.fightNo, 1.0);
   updateHud();
 }
 
 function livingMonsters() { return run.monsters.filter(m => m.alive); }
+function monsterPos(m) { const base = mode === 'fight' || mode === 'cards' || mode === 'pick' || mode === 'class' || mode === 'form' ? run.fightFront : run.z - (run.encounterDist - run.dist); return [m.ox + (run.fightX || 0), base - 4.3 + m.oz]; }
 
-function pickCrewTarget(c, mons) {
-  // knights prefer goblins (swarm), others nearest-ish random among front rows
-  if (c.type === 'knight') {
-    const g = mons.filter(m => m.alive && MONSTERS[m.kind].swarm);
-    if (g.length) return g[Math.floor(rng() * g.length)];
+function showEvents(events) {
+  for (const e of events) {
+    if (e.type === 'hit') {
+      const src = memberById(e.src); if (src) src.lunge = 1;
+      const [x, z] = monsterPos(e.target);
+      floatText('-' + Math.max(1, Math.round(e.dmg)), x, e.target.kind === 'boss' ? 4.2 : e.target.kind === 'troll' ? 2.8 : 1.9, z, 'dmg-enemy');
+    } else if (e.type === 'hurt') {
+      if (e.src) e.src.lunge = 1;
+      const c = e.target;
+      if (e.dmg >= 0.5) floatText('-' + Math.max(1, Math.round(e.dmg)), c.x, 2.1, c.z, 'dmg-crew');
+      if (e.died) floatText('✖', c.x, 2.6, c.z, 'dmg-crew');
+    } else if (e.type === 'absorb') {
+      const c = e.target;
+      floatText('✨' + Math.round(e.amt), c.x + 0.3, 2.5, c.z, 'buff');
+    } else if (e.type === 'heal') {
+      const src = memberById(e.src); if (src) src.lunge = 1;
+      const c = e.target;
+      if (e.amt >= 0.5) floatText('+' + Math.max(1, Math.round(e.amt)), c.x, 2.2, c.z, 'heal');
+    } else if (e.type === 'enrage') {
+      banner('😡 The Warlord is ENRAGED!', 1.8);
+      AudioFX.boss();
+    } else if (e.type === 'idle') {
+      const src = memberById(e.src);
+      if (src) floatText('…', src.x, 2.1, src.z, 'idle');
+    }
   }
-  const alive = mons.filter(m => m.alive);
-  if (!alive.length) return null;
-  // bias toward front (largest oz -> closest to crew)
-  let best = null, bestScore = -Infinity;
-  for (let i = 0; i < 4 && i < alive.length; i++) {
-    const m = alive[Math.floor(rng() * alive.length)];
-    const score = m.oz + rng() * 1.5 - (m.kind === 'boss' ? 0 : 0);
-    if (score > bestScore) { bestScore = score; best = m; }
-  }
-  return best;
 }
 
 function crewTurn() {
-  const mons = run.monsters;
-  let total = 0, kills = 0;
-  const strMul = run.bonus.str * run.atkBuff;
-  for (const c of run.crew) {
-    if (!c.alive) continue;
-    const t = pickCrewTarget(c, mons);
-    if (!t) break;
-    let dmg = UNITS[c.type].atk * strMul * (0.9 + rng() * 0.2);
-    if (c.type === 'knight' && MONSTERS[t.kind].swarm) dmg *= 1.6;
-    if (c.type === 'spearman' && MONSTERS[t.kind].big && t.kind !== 'boss') dmg *= 1.6;
-    t.hp -= dmg; t.hit = 1; total += dmg;
-    c.lunge = 1;
-    if (t.hp <= 0 && t.alive) { t.alive = false; kills++; if (t.kind === 'boss') run.bossKilled = true; }
-  }
-  run.kills += kills;
-  if (total > 0) {
-    const mz = monsterCenterZ();
-    floatText('-' + Math.round(total), run.x, 3.2, mz, 'dmg-enemy');
-    AudioFX.swing();
-  }
-  // boss phase change
-  const boss = run.monsters.find(m => m.kind === 'boss');
-  if (boss && boss.alive && !boss.enraged && boss.hp <= boss.maxHp * 0.5) {
-    boss.enraged = true; run.bossEnraged = true;
-    banner('😡 The Warlord is ENRAGED!', 1.8);
-    AudioFX.boss();
-  }
+  const res = D.crewTurn(run, rng);
+  showEvents(res.events);
+  if (res.events.some(e => e.type === 'hit')) AudioFX.swing();
   checkFightEnd();
 }
 
-function monsterCenterZ() {
-  const alive = livingMonsters();
-  if (!alive.length) return run.z - 6;
-  let s = 0; for (const m of alive) s += m.oz;
-  return run.z - 5.5 + s / alive.length;
-}
-
-function pickMonsterTarget(m) {
-  const alive = run.crew.filter(c => c.alive);
-  if (!alive.length) return null;
-  if (MONSTERS[m.kind].ranged) {
-    // skeleton archers hit back rows
-    const maxRow = Math.max(...alive.map(c => c.row || 0));
-    const back = alive.filter(c => (c.row || 0) >= Math.max(0, maxRow - 1));
-    return back[Math.floor(rng() * back.length)];
-  }
-  // prefer front rows and peasants
-  let best = null, bs = Infinity;
-  for (let i = 0; i < 5; i++) {
-    const c = alive[Math.floor(rng() * alive.length)];
-    const score = (c.row || 0) * 1.0 + (c.type === 'peasant' ? -0.6 : 0.4) + rng() * 0.8;
-    if (score < bs) { bs = score; best = c; }
-  }
-  return best;
-}
-
-function damageCrew(c, dmg) {
-  if (run.shield > 0) {
-    const absorbed = Math.min(run.shield, dmg);
-    run.shield -= absorbed; dmg -= absorbed;
-  }
-  c.hp -= dmg; c.hit = 1;
-  if (c.hp <= 0 && c.alive) { c.alive = false; run.dead.push(c); return true; }
-  return false;
-}
-
 function monsterTurn() {
-  let total = 0;
-  for (const m of run.monsters) {
-    if (!m.alive) continue;
-    m.lunge = 1;
-    if (m.kind === 'boss') {
-      // slam: hits several crew, more when enraged
-      const alive = run.crew.filter(c => c.alive);
-      const n = Math.min(alive.length, m.enraged ? 10 : 6);
-      const front = alive.slice().sort((a, b) => (a.row || 0) - (b.row || 0)).slice(0, Math.max(n * 2, n));
-      for (let i = 0; i < n && front.length; i++) {
-        const c = front.splice(Math.floor(rng() * front.length), 1)[0];
-        const dmg = m.atk * (m.enraged ? 1.6 : 1) * (0.9 + rng() * 0.2);
-        total += dmg; damageCrew(c, dmg);
-      }
-      if (m.enraged) {
-        // enraged: ground pound also shakes back rows a little
-        const back = run.crew.filter(c => c.alive && (c.row || 0) >= 2);
-        for (let i = 0; i < Math.min(4, back.length); i++) { const c = back[Math.floor(rng() * back.length)]; const d = m.atk * 0.6; total += d; damageCrew(c, d); }
-      }
-      continue;
-    }
-    let dmg = m.atk * (0.9 + rng() * 0.2);
-    total += dmg;
-    // heavy late-game blows cleave through: leftover damage carries on to the next target
-    for (let hits = 0; hits < 12 && dmg > 0.01; hits++) {
-      const t = pickMonsterTarget(m);
-      if (!t) break;
-      const pool = t.hp + (run.shield > 0 ? run.shield : 0);
-      damageCrew(t, dmg);
-      dmg -= pool;
-      if (dmg > 0.01) layoutCrew();
-    }
-  }
-  if (total > 0) {
-    floatText('-' + Math.round(total), run.x, 2.6, run.z + 0.5, 'dmg-crew');
-    AudioFX.hit();
-  }
-  layoutCrew();
+  const res = D.monsterTurn(run, rng);
+  showEvents(res.events);
+  if (res.events.some(e => e.type === 'hurt')) AudioFX.hit();
   updateHud();
   checkFightEnd();
 }
 
 function checkFightEnd() {
   if (mode !== 'fight') return;
-  if (!livingMonsters().length) return winFight();
-  if (!crewAlive()) return loseRun();
+  const r = D.battleOver(run);
+  if (r === 'win') return winFight();
+  if (r === 'lose') return loseRun();
 }
 
 function winFight() {
-  mode = 'cards';
   run.fightsWon++;
+  run.lastFightSecs = (performance.now() - run.fightStart) / 1000;
   const boss = isBossFight(run.fightNo);
   if (boss) {
     run.bosses++;
     if (run.fightNo === 10) save.ach.boss1 = true;
     if (run.fightNo === 20) save.ach.boss2 = true;
-    persist();
   }
+  if (run.fightNo >= 8 && !save.ach.fight8) { save.ach.fight8 = true; banner('🙏 Achievement: Monk class can be unlocked!', 2.2); }
+  persist();
   run.shield = 0;
   AudioFX.win();
+  // shared XP
+  const kills = run.monsters.length;
+  const ev = D.grantXp(run.team, 6 + kills * 1.5 + (boss ? 12 : 0), run.bonus);
+  const ups = [...new Set(ev.filter(e => e.type === 'level').map(e => e.id))];
+  if (ups.length) setTimeout(() => { if (run) for (const id of ups) { const m = memberById(id); if (m) floatText('Lv ' + m.level + '!', m.x, 2.4, m.z, 'buff'); } }, 200);
+  for (const m of run.team) {
+    if (m.pendingAdvance) { const to = D.advance(m, run.bonus); if (to) { banner(D.CLASSES[to].ico + ' A hero rises: ' + D.CLASSES[to].name + '!', 2.2); } }
+    if (m.alive && m.skills.includes('secondwind')) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.2);
+  }
   showCards(boss);
 }
 
@@ -572,55 +496,150 @@ function loseRun() {
 }
 
 // ---------------- Cards ----------------
-function cardOptions(boss) {
-  const f = run.fightNo;
-  const p = 6 + Math.floor(f * 1.1);
-  const k = 2 + Math.floor(f * 0.45);
-  const opts = [
-    { type: 'peasant', n: p, label: 'Peasants', ico: '🧑‍🌾' },
-    { type: 'knight', n: k, label: 'Knights', ico: '🛡️' },
-    { type: 'peasant', n: Math.round(p * 0.6), label: 'Peasants', ico: '🧑‍🌾', extra: { type: 'knight', n: Math.max(1, Math.round(k * 0.5)) } },
-  ];
-  // shuffle
-  for (let i = opts.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [opts[i], opts[j]] = [opts[j], opts[i]]; }
-  return opts;
-}
-
 function showCards(boss) {
-  run.cards = cardOptions(boss);
+  mode = 'cards';
+  run.cards = D.makeCards(run, boss, rng);
   run.picksLeft = boss ? 2 : 1;
   run.picked = [];
-  $('cardsTitle').textContent = boss ? '👑 Boss defeated!' : 'Victory! Recruits join you';
+  $('cardsTitle').textContent = boss ? '👑 Boss defeated!' : 'Victory!';
   $('cardsSub').textContent = boss ? 'Pick 2 of 3 · bonus Crowns earned' : 'Pick 1 of 3';
   const list = $('cardsList');
   list.innerHTML = '';
   run.cards.forEach((c, i) => {
     const b = document.createElement('button');
-    b.className = 'card ' + c.type;
+    b.className = 'card ' + c.cls;
     b.dataset.i = i;
-    const extra = c.extra ? `<div class="amt">+${c.extra.n}</div><div class="nm">Knights</div>` : '';
-    b.innerHTML = `<div class="ico">${c.ico}</div><div class="amt">+${c.n}</div><div class="nm">${c.label}</div>${extra}`;
+    b.innerHTML = `<div class="ico">${c.ico}</div><div class="amt">${c.title}</div><div class="sub2">${c.sub}</div>`;
     b.addEventListener('click', () => pickCard(i, b));
     list.appendChild(b);
   });
+  hideAllScreens();
   show('screen-cards');
 }
 
 function pickCard(i, el) {
   if (mode !== 'cards' || run.picked.includes(i) || run.picksLeft <= 0) return;
   const c = run.cards[i];
-  for (let k = 0; k < c.n; k++) addCrew(c.type);
-  if (c.extra) for (let k = 0; k < c.extra.n; k++) addCrew(c.extra.type);
+  if (c.kind === 'recruit') {
+    if (run.team.length >= D.MAX_TEAM) return;
+    const m = D.applyCard(run, c);
+    if (m) decorate(m);
+    run.picked.push(i); run.picksLeft--;
+    el.classList.add('picked'); el.disabled = true;
+    AudioFX.card();
+    layoutCrew(); updateHud();
+    if (m && m.pendingClass) run.queue.push(m.id);
+    if (run.picksLeft <= 0) setTimeout(afterCards, 350);
+    return;
+  }
+  run.pendingCard = c; run.pendingIdx = i;
+  showPickMember(c);
+}
+
+function gearText(m) {
+  const g = [];
+  for (const k of ['sword', 'shield', 'helmet']) if (m.gear[k]) g.push(D.GEAR[k].ico + D.QUALITY[m.gear[k].q].name[0]);
+  return g.join(' ');
+}
+
+function memberRow(m, extra) {
+  const c = D.CLASSES[m.cls];
+  const b = document.createElement('button');
+  b.className = 'pick' + (m.alive ? '' : ' down');
+  b.dataset.id = m.id;
+  const skills = m.skills.map(s => D.SKILLS[s].ico).join('');
+  b.innerHTML = `<div class="pi">${c.ico}</div><div class="pg"><div class="pn">${c.name} · Lv ${m.level} ${m.slot < 3 ? '(front)' : '(back)'}${m.alive ? '' : ' · fallen'}</div><div class="pd">HP ${Math.ceil(m.hp)}/${m.maxHp} · ATK ${m.atk.toFixed(1)} · DEF ${Math.round(m.def * 100)}% ${gearText(m)} ${skills}</div><div class="pbar"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div>${extra || ''}</div>`;
+  return b;
+}
+
+function showPickMember(c) {
+  mode = 'pick';
+  hideAllScreens();
+  $('pickTitle').textContent = c.kind === 'gear' ? 'Equip ' + c.title : c.title;
+  let sub = c.sub;
+  if (c.kind === 'gear') sub += '. Replaces that member\'s current ' + D.GEAR[c.gear].name.toLowerCase() + '.';
+  $('pickSub').textContent = 'Choose a member. ' + sub;
+  const list = $('pickList');
+  list.innerHTML = '';
+  for (const m of run.team) {
+    let extra = '';
+    if (c.kind === 'gear' && m.gear[c.gear]) extra = `<div class="pd">Has ${D.QUALITY[m.gear[c.gear].q].name} ${D.GEAR[c.gear].name}</div>`;
+    if (c.kind === 'skill' && m.skills.includes(c.skill)) extra = '<div class="pd">Already knows this</div>';
+    const b = memberRow(m, extra);
+    if (c.kind === 'skill' && m.skills.includes(c.skill)) b.disabled = true;
+    b.addEventListener('click', () => applyPending(m));
+    list.appendChild(b);
+  }
+  show('screen-pick');
+}
+
+function applyPending(m) {
+  if (mode !== 'pick' || !run.pendingCard) return;
+  const c = run.pendingCard;
+  D.applyCard(run, c, m);
+  const i = run.pendingIdx;
   run.picked.push(i); run.picksLeft--;
-  el.classList.add('picked'); el.disabled = true;
+  run.pendingCard = null;
   AudioFX.card();
-  layoutCrew(); updateHud();
-  if (run.picksLeft <= 0) setTimeout(afterCards, 350);
+  hide('screen-pick');
+  if (run.picksLeft <= 0) { afterCards(); return; }
+  mode = 'cards';
+  show('screen-cards');
+  const el = $('cardsList').children[i];
+  if (el) { el.classList.add('picked'); el.disabled = true; }
+  updateHud();
 }
 
 function afterCards() {
-  if (mode !== 'cards') return;
-  hide('screen-cards');
+  hideAllScreens();
+  // level-up class choices first
+  for (const m of run.team) if (m.pendingClass && !run.queue.includes(m.id)) run.queue.push(m.id);
+  processQueue();
+}
+
+function processQueue() {
+  while (run.queue.length) {
+    const m = memberById(run.queue[0]);
+    run.queue.shift();
+    if (m && m.pendingClass) { showClassChoice(m); return; }
+  }
+  if (run.team.length > 1) { openFormation('after'); return; }
+  continueMarch();
+}
+
+function showClassChoice(m) {
+  mode = 'class';
+  hideAllScreens();
+  $('classTitle').textContent = 'Level ' + m.level + '! Choose a class';
+  $('classSub').textContent = 'For your ' + D.CLASSES[m.cls].name + ' (Lv ' + m.level + ')';
+  const list = $('classList');
+  list.innerHTML = '';
+  const avail = D.availableClasses(run.bonus);
+  for (const cls of D.BASE_CLASSES) {
+    const b = document.createElement('button');
+    b.className = 'class-opt';
+    b.dataset.cls = cls;
+    const locked = !avail.includes(cls);
+    b.disabled = locked;
+    b.innerHTML = `<div class="ci">${locked ? '🔒' : D.CLASSES[cls].ico}</div><div class="cn">${D.CLASSES[cls].name}</div><div class="cd">${locked ? 'Unlock in the Skill Tree' : D.CLASS_DESC[cls]}</div>`;
+    b.addEventListener('click', () => chooseClass(m, cls));
+    list.appendChild(b);
+  }
+  show('screen-class');
+}
+
+function chooseClass(m, cls) {
+  if (mode !== 'class' || !D.availableClasses(run.bonus).includes(cls)) return;
+  D.promote(m, cls, run.bonus);
+  if (m.pendingAdvance) { const to = D.advance(m, run.bonus); if (to) banner(D.CLASSES[to].ico + ' ' + D.CLASSES[to].name + '!', 1.8); }
+  AudioFX.win();
+  banner(D.CLASSES[cls].ico + ' ' + D.CLASSES[cls].name + '!', 1.6);
+  hide('screen-class');
+  processQueue();
+}
+
+function continueMarch() {
+  hideAllScreens();
   const boss = isBossFight(run.fightNo);
   run.fightNo++;
   run.monsters = [];
@@ -633,7 +652,57 @@ function afterCards() {
     banner('🌲 Entering: ' + biomeFor(idx).name, 2.2);
   }
   spawnAhead();
+  layoutCrew();
   updateHud();
+}
+
+// ---------------- Formation ----------------
+let formSel = -1;
+function openFormation(from) {
+  if (!run || mode === 'end' || mode === 'fight' || mode === 'menu') return;
+  run.formReturn = from;
+  formSel = -1;
+  mode = 'form';
+  hideAllScreens();
+  renderFormation();
+  show('screen-form');
+}
+function renderFormation() {
+  const g = $('formGrid');
+  g.innerHTML = '';
+  const rows = [['Front', [0, 1, 2]], ['Back', [3, 4]]];
+  for (const [label, slots] of rows) {
+    const row = document.createElement('div');
+    row.className = 'form-row';
+    row.innerHTML = `<div class="rl">${label}</div>`;
+    for (const s of slots) {
+      const m = run.team.find(x => x.slot === s);
+      const b = document.createElement('button');
+      b.className = 'slot' + (m ? ' filled' : '') + (formSel === s ? ' sel' : '') + (m && !m.alive ? ' down' : '');
+      b.dataset.slot = s;
+      b.innerHTML = m ? `<div class="si">${D.CLASSES[m.cls].ico}</div><div class="sn">${D.CLASSES[m.cls].name}</div><div class="sl">Lv ${m.level} · ${Math.ceil(m.hp)}hp</div>` : '<div class="sl">empty</div>';
+      b.addEventListener('click', () => tapSlot(s));
+      row.appendChild(b);
+    }
+    g.appendChild(row);
+  }
+}
+function tapSlot(s) {
+  if (formSel < 0) { formSel = s; renderFormation(); return; }
+  if (formSel === s) { formSel = -1; renderFormation(); return; }
+  const a = run.team.find(x => x.slot === formSel);
+  const b = run.team.find(x => x.slot === s);
+  if (a) a.slot = s;
+  if (b) b.slot = formSel;
+  formSel = -1;
+  layoutCrew();
+  AudioFX.card();
+  renderFormation();
+}
+function closeFormation() {
+  hide('screen-form');
+  if (run.formReturn === 'after') continueMarch();
+  else mode = 'run';
 }
 
 // ---------------- Stalls ----------------
@@ -641,27 +710,26 @@ function applyStall(s) {
   s.taken = true;
   run.stats.stalls++;
   const p = run.bonus.stall;
+  const z = run.z - (s.dist - run.dist);
   if (s.kind === 'smith') {
-    run.atkBuff += 0.15 * p;
-    floatText('⚒️ Attack +' + Math.round(15 * p) + '%', s.x, 3.2, run.z - (s.dist - run.dist), 'buff');
+    run.atkBuff += 0.08 * p;
+    floatText('⚒️ Attack +' + Math.round(8 * p) + '%', s.x, 3.2, z, 'buff');
   } else if (s.kind === 'healer') {
-    let healed = 0;
-    for (const c of run.crew) if (c.alive && c.hp < c.maxHp) { const add = c.maxHp * 0.5 * p; healed += Math.min(add, c.maxHp - c.hp); c.hp = Math.min(c.maxHp, c.hp + add); }
-    const revive = Math.min(run.dead.length, Math.max(1, Math.round(2 * p)));
-    for (let i = 0; i < revive; i++) { const c = run.dead.pop(); c.alive = true; c.hp = c.maxHp * 0.6; run.crew.includes(c) || run.crew.push(c); }
-    layoutCrew();
-    floatText('✚ Healed' + (revive ? ' +' + revive + ' revived' : ''), s.x, 3.2, run.z - (s.dist - run.dist), 'buff');
+    for (const c of run.team) if (c.alive) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.35 * p);
+    const fallen = run.team.filter(c => !c.alive);
+    let revived = 0;
+    if (fallen.length) { const c = fallen[0]; c.alive = true; c.hp = c.maxHp * 0.5; revived = 1; }
+    floatText('✚ Healed' + (revived ? ' +1 revived' : ''), s.x, 3.2, z, 'buff');
   } else {
-    const avg = UNITS.peasant.hp * run.bonus.hp;
-    run.shield += Math.round(crewAlive() * avg * 0.35 * p);
-    floatText('✨ Shield ' + Math.round(run.shield), s.x, 3.2, run.z - (s.dist - run.dist), 'buff');
+    const sum = run.team.filter(c => c.alive).reduce((a, c) => a + c.maxHp, 0);
+    run.shield += Math.round(sum * 0.15 * p);
+    floatText('✨ Shield ' + Math.round(run.shield), s.x, 3.2, z, 'buff');
   }
   AudioFX.stall();
   updateHud();
 }
 
 // ---------------- End of run ----------------
-let endTally = null;
 function finishRun() {
   const res = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses }, run.bonus.crowns);
   save.crowns += res.total;
@@ -671,7 +739,7 @@ function finishRun() {
   save.bestFight = Math.max(save.bestFight, run.fightsWon);
   persist();
   const lines = [
-    ['Distance ' + Math.floor(run.dist) + ' m', res.distance],
+    ['Reached fight ' + run.fightNo + ' · ' + Math.floor(run.dist) + ' m', res.distance],
     ['Monsters slain ' + run.kills, res.kills],
     ['Fights won ' + run.fightsWon, res.fights],
     ['Bosses beaten ' + run.bosses, res.bosses],
@@ -681,11 +749,11 @@ function finishRun() {
   tally.innerHTML = lines.map((l, i) => `<div class="line" data-i="${i}"><span>${l[0]}</span><b>+${l[1]} 👑</b></div>`).join('') +
     `<div class="line total" data-i="t"><span>Total</span><b id="tallyTotal">0 👑</b></div>` +
     `<div class="line best" data-i="b">${newBest ? '🏆 New best distance!' : 'Best ' + save.best + ' m'} · Purse: ${save.crowns} 👑</div>`;
-  endTally = { res, done: false };
+  hideAllScreens();
   show('screen-end');
   hide('hud');
   const els = [...tally.querySelectorAll('.line')];
-  els.forEach((el, i) => setTimeout(() => { el.classList.add('show'); AudioFX.coin(); if (i === els.length - 1) endTally.done = true; }, 350 * (i + 1)));
+  els.forEach((el, i) => setTimeout(() => { el.classList.add('show'); AudioFX.coin(); }, 350 * (i + 1)));
   const totalEl = $('tallyTotal');
   const start = performance.now() + 350 * (lines.length + 1);
   const dur = 700;
@@ -701,16 +769,17 @@ function finishRun() {
 // ---------------- HUD & screens ----------------
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
-const SCREENS = ['screen-menu', 'screen-cards', 'screen-end', 'screen-tree', 'screen-pause', 'screen-how', 'screen-credits'];
+const SCREENS = ['screen-menu', 'screen-cards', 'screen-pick', 'screen-class', 'screen-form', 'screen-end', 'screen-tree', 'screen-pause', 'screen-how', 'screen-credits'];
 function hideAllScreens() { SCREENS.forEach(hide); }
 
 function updateHud() {
   if (!run) return;
-  $('hudCrew').textContent = '👥 ' + crewAlive();
+  $('hudCrew').textContent = '👥 ' + crewAlive() + '/' + run.team.length;
   $('hudFight').textContent = (isBossFight(run.fightNo) ? '👑 ' : '') + 'Fight ' + run.fightNo;
   const est = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses }, run.bonus.crowns).total;
   $('hudCrowns').textContent = '👑 ' + est;
   $('btnSpeed').textContent = run.speed + 'x';
+  $('btnForm').style.display = mode === 'run' ? '' : 'none';
   const b = [];
   if (run.atkBuff > 1) b.push('<span>⚒️ +' + Math.round((run.atkBuff - 1) * 100) + '%</span>');
   if (run.shield > 0) b.push('<span>✨ ' + Math.round(run.shield) + '</span>');
@@ -719,15 +788,19 @@ function updateHud() {
 
 function refreshMenu() {
   $('menuCrowns').textContent = '👑 ' + save.crowns;
-  $('menuBest').textContent = 'Best ' + save.best + ' m';
+  $('menuBest').textContent = 'Best fight ' + (save.bestFight || 0);
   const mt = save.muted ? '🔇 Sound off' : '🔊 Sound on';
   $('btnMute').textContent = mt; $('btnPauseMute').textContent = mt;
 }
 
 function goMenu() {
   mode = 'menu'; paused = false; run = null;
-  hideAllScreens(); hide('hud'); show('screen-menu');
+  hideAllScreens(); hide('hud'); $('roster').classList.add('hidden'); show('screen-menu');
   refreshMenu();
+  if (save.refundNotice) {
+    save.refundNotice = false; persist();
+    banner('👑 Skill tree rebuilt: ' + save.refunded + ' Crowns refunded', 4);
+  }
 }
 
 function startRun() {
@@ -737,7 +810,21 @@ function startRun() {
   show('hud');
   banner('Drag to steer!', 1.8);
   updateHud();
+  // a starting peasant already at level 5 (from upgrades) picks a class straight away
+  if (run.queue.length) { hide('hud'); processQueueStart(); }
 }
+function processQueueStart() {
+  run.formReturn = 'start';
+  while (run.queue.length) {
+    const m = memberById(run.queue[0]);
+    run.queue.shift();
+    if (m && m.pendingClass) { showClassChoiceStart(m); return; }
+  }
+  show('hud');
+  mode = 'run';
+}
+let classStartMode = false;
+function showClassChoiceStart(m) { classStartMode = true; showClassChoice(m); }
 
 // tree UI
 let treeReturn = 'menu';
@@ -765,13 +852,12 @@ function renderTree() {
     let cls = 'node';
     if (n.unit) cls += ' unit';
     if (st.state === 'maxed') cls += ' maxed';
-    else if (st.state === 'locked' || st.state === 'achievement' || st.state === 'soon') cls += ' locked';
+    else if (st.state === 'locked' || st.state === 'achievement') cls += ' locked';
     else if (st.state === 'buyable') cls += ' avail';
     let label;
-    if (st.state === 'soon') label = 'Coming soon';
-    else if (st.state === 'maxed') label = n.max > 1 ? 'MAX' : 'Owned';
+    if (st.state === 'maxed') label = n.max > 1 ? 'MAX' : 'Owned';
     else if (st.state === 'locked') label = '🔒 Locked';
-    else if (st.state === 'achievement') label = '🔒 ' + (n.achievement === 'boss1' ? 'Beat 1st boss' : 'Beat 2nd boss');
+    else if (st.state === 'achievement') label = '🔒 ' + D.ACH_TEXT[n.achievement];
     else label = '👑 ' + st.cost;
     const lvl = n.max > 1 ? `<div class="nl">Lv ${st.lvl}/${n.max}</div>` : '';
     html += `<button class="${cls}" data-id="${n.id}" style="left:${p.x}%;top:${p.y}px"><div class="ni">${n.icon}</div><div class="nn">${n.name}</div>${lvl}<div class="nc">${label}</div></button>`;
@@ -789,8 +875,7 @@ function onNode(id) {
     if (r.ok) { persist(); AudioFX.buy(); msg = n.name + ' upgraded! ' + n.desc; }
   } else if (st.state === 'poor') msg = n.name + ': needs ' + st.cost + ' 👑. ' + n.desc;
   else if (st.state === 'locked') msg = n.name + ' is locked: unlock the node before it first.';
-  else if (st.state === 'achievement') msg = n.name + ': ' + (n.achievement === 'boss1' ? 'beat the first boss' : 'beat the second boss') + ' to unlock.';
-  else if (st.state === 'soon') msg = n.name + ': coming soon!';
+  else if (st.state === 'achievement') msg = n.name + ': ' + D.ACH_TEXT[n.achievement] + ' to unlock, then buy it.';
   else if (st.state === 'maxed') msg = n.name + ' is fully upgraded. ' + n.desc;
   $('treeMsg').textContent = msg;
   renderTree();
@@ -819,6 +904,10 @@ $('btnResume').addEventListener('click', () => { paused = false; hide('screen-pa
 $('btnPauseBack').addEventListener('click', () => { paused = false; hide('screen-pause'); });
 $('btnQuit').addEventListener('click', () => { hide('screen-pause'); paused = false; if (run) { mode = 'end'; finishRun(); } });
 $('btnSpeed').addEventListener('click', () => { if (!run) return; run.speed = run.speed === 1 ? 2 : run.speed === 2 ? 4 : 1; save.speed = run.speed; persist(); updateHud(); });
+$('btnForm').addEventListener('click', () => { if (mode === 'run') openFormation('run'); });
+$('btnFormDone').addEventListener('click', () => closeFormation());
+$('btnFormAuto').addEventListener('click', () => { D.autoFormation(run.team); layoutCrew(); formSel = -1; renderFormation(); });
+$('btnPickBack').addEventListener('click', () => { if (mode !== 'pick') return; run.pendingCard = null; mode = 'cards'; hide('screen-pick'); show('screen-cards'); });
 function toggleMute() { save.muted = !save.muted; persist(); refreshMenu(); }
 $('btnMute').addEventListener('click', toggleMute);
 $('btnPauseMute').addEventListener('click', toggleMute);
@@ -840,7 +929,6 @@ function toggleFs() {
 }
 fsBtns.forEach(b => b.addEventListener('click', toggleFs));
 
-// landscape hint on short wide screens
 function checkRotate() {
   const land = window.innerWidth > window.innerHeight && window.innerHeight < 500;
   $('rotate').classList.toggle('hidden', !land);
@@ -851,13 +939,11 @@ checkRotate();
 // ---------------- Update ----------------
 function updateRun(dt) {
   run.time += dt;
-  // steering: smooth critically damped approach, frame-rate independent
   const k = 1 - Math.exp(-dt * 14);
   run.x += (run.targetX - run.x) * k;
   const dz = CREW_SPEED * dt;
   const prevDist = run.dist;
   run.z -= dz; run.dist += dz;
-  // stalls (swept check so a long frame can't skip one)
   for (const s of run.stalls) {
     if (!s.taken && s.dist >= prevDist - 0.6 && s.dist <= run.dist + 0.6 && Math.abs(run.x - s.x) < 1.8) applyStall(s);
   }
@@ -885,26 +971,31 @@ function updateFight(dt) {
 
 // ---------------- Draw ----------------
 const TINT_HIT = [1.8, 0.6, 0.6];
+const GEAR_TINT = [[1.0, 0.8, 0.5], [1.0, 1.0, 1.0], [1.3, 1.05, 0.35]];
 function drawUnits(t, dt) {
   for (const k in pools) pools[k].begin();
   shadows.begin();
   if (run) {
     const moving = mode === 'run';
-    for (const c of run.crew) {
+    for (const c of run.team) {
       if (!c.alive) continue;
-      // follow formation slot
       const tx = run.x + c.ox, tz = run.z + c.oz;
       const kk = 1 - Math.exp(-dt * 10);
       c.x += (tx - c.x) * kk; c.z += (tz - c.z) * kk;
-      c.lunge = Math.max(0, c.lunge - dt * 3 * (mode === 'fight' ? run.speed : 1));
+      c.lunge = Math.max(0, c.lunge - dt * 2.2 * (mode === 'fight' ? run.speed : 1));
       c.hit = Math.max(0, c.hit - dt * 4);
       const bob = Math.sin(t * (moving ? 11 : 4) + c.bob) * (moving ? 0.07 : 0.025);
       const lz = -Math.sin(c.lunge * Math.PI) * 0.9;
-      const pool = pools[c.type];
+      const pool = pools[c.cls] || pools.peasant;
       pool.push(c.x, bob, c.z + lz, 0, 1, 1, 1, c.hit > 0.3 ? TINT_HIT : null);
-      shadows.push(c.x, 0.015, c.z + lz, 0, 1, 1, 1);
+      shadows.push(c.x, 0.015, c.z + lz, 0, 1.15, 1, 1.15);
+      // visible gear
+      const g = c.gear;
+      if (g.sword && c.cls !== 'knight' && c.cls !== 'paladin' && c.cls !== 'warlord') pools.gSword.push(c.x + 0.42, bob + 0.66, c.z + lz - 0.2, 0, 1, 1, 1, GEAR_TINT[g.sword.q]);
+      if (g.shield && c.cls !== 'knight' && c.cls !== 'paladin') pools.gShield.push(c.x - 0.4, bob + 0.6, c.z + lz - 0.2, 0, 1, 1, 1, GEAR_TINT[g.shield.q]);
+      if (g.helmet && c.cls === 'peasant') pools.gHelmet.push(c.x, bob + 1.12, c.z + lz, 0, 1, 1, 1, GEAR_TINT[g.helmet.q]);
+      else if (g.helmet) pools.gHelmet.push(c.x, bob + 1.2, c.z + lz, 0, 1.05, 1.05, 1.05, GEAR_TINT[g.helmet.q]);
     }
-    // stalls
     for (const k in stallPools) stallPools[k].begin();
     for (const s of run.stalls) {
       const z = run.z - (s.dist - run.dist);
@@ -913,31 +1004,29 @@ function drawUnits(t, dt) {
       stallPools[s.kind].push(s.x + Math.sign(s.x) * 0.6, 0, z, 0, sc, sc, sc, s.taken ? [0.6, 0.6, 0.6] : null);
     }
     for (const k in stallPools) stallPools[k].end();
-    // monsters
-    const base = mode === 'fight' || mode === 'cards' ? run.fightFront : run.z - (run.encounterDist - run.dist);
+    const inFightView = mode !== 'run' && mode !== 'menu';
+    const base = inFightView ? run.fightFront : run.z - (run.encounterDist - run.dist);
     for (const m of run.monsters) {
       if (!m.alive) continue;
-      m.lunge = Math.max(0, m.lunge - dt * 3 * run.speed);
-      m.hit = Math.max(0, m.hit - dt * 4);
+      m.lunge = Math.max(0, (m.lunge || 0) - dt * 2.2 * run.speed);
+      m.hit = Math.max(0, (m.hit || 0) - dt * 4);
       const bob = Math.sin(t * 5 + m.anim) * 0.04;
-      const lz = Math.sin(m.lunge * Math.PI) * 0.9;
+      const lz = Math.sin((m.lunge || 0) * Math.PI) * 0.9;
       const key = m.kind === 'boss' ? 'boss' : m.kind + (m.armoured ? 'A' : '');
-      const mx = mode === 'run' ? run.x : (run.fightX || 0);
-      const sc = m.kind === 'boss' ? 1 : 1;
+      const mx = inFightView ? (run.fightX || 0) : run.x;
       let tint = null;
       if (m.hit > 0.3) tint = TINT_HIT;
       else if (m.enraged) tint = [1.5, 0.7, 0.6];
-      pools[key].push(m.ox + mx, bob, base - 5.5 + m.oz + lz, Math.PI, sc, sc, sc, tint);
+      pools[key].push(m.ox + mx, bob, base - 4.3 + m.oz + lz, Math.PI, 1, 1, 1, tint);
       const sr = MONSTERS[m.kind].r * 2.2;
-      shadows.push(m.ox + mx, 0.015, base - 5.5 + m.oz + lz, 0, sr, 1, sr);
+      shadows.push(m.ox + mx, 0.015, base - 4.3 + m.oz + lz, 0, sr, 1, sr);
     }
   } else {
-    // menu backdrop: a small idle crew
-    for (let i = 0; i < 12; i++) {
-      const col = i % 4, row = Math.floor(i / 4);
-      const x = (col - 1.5) * 0.9, z = -2 + row * 0.9;
-      pools[i % 5 === 0 ? 'knight' : 'peasant'].push(x, Math.sin(t * 3 + i) * 0.04, z, 0, 1, 1, 1);
-      shadows.push(x, 0.015, z, 0, 1, 1, 1);
+    // menu backdrop: a small idle warband
+    const show = [['knight', -1.3, 0], ['peasant', 0, 0], ['berserker', 1.3, 0], ['spearman', -0.7, 1.4], ['monk', 0.7, 1.4]];
+    for (const [cls, x, z] of show) {
+      pools[cls].push(x, Math.sin(t * 3 + x) * 0.04, z - 2, 0, 1, 1, 1);
+      shadows.push(x, 0.015, z - 2, 0, 1.15, 1, 1.15);
     }
     for (const k in stallPools) { stallPools[k].begin(); stallPools[k].end(); }
   }
@@ -945,9 +1034,74 @@ function drawUnits(t, dt) {
   shadows.end();
 }
 
+// HP / level / XP bars above every unit and monster
+const barPool = [];
+function getBar(i) {
+  while (barPool.length <= i) {
+    const d = document.createElement('div');
+    d.className = 'ubar';
+    d.innerHTML = '<div class="lbl"></div><div class="hp"><i></i></div><div class="xp"><i></i></div>';
+    $('bars').appendChild(d);
+    barPool.push(d);
+  }
+  return barPool[i];
+}
+function updateBars() {
+  let i = 0;
+  const visible = run && mode !== 'end' && mode !== 'menu';
+  if (visible) {
+    for (const c of run.team) {
+      if (!c.alive) continue;
+      const d = getBar(i++);
+      const [x, y] = project(c.x, 1.75, c.z);
+      d.style.display = '';
+      d.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      d.className = 'ubar' + (c.slot >= 3 ? ' back' : '');
+      d.querySelector('.lbl').textContent = D.CLASSES[c.cls].name.slice(0, 5) + ' ' + c.level;
+      d.querySelector('.hp i').style.width = Math.max(0, c.hp / c.maxHp * 100) + '%';
+      d.querySelector('.hp i').style.background = c.hp / c.maxHp < 0.3 ? '#f0a04a' : '#4fd15a';
+      d.querySelector('.xp').style.display = '';
+      d.querySelector('.xp i').style.width = Math.min(100, c.xp / D.xpNeeded(c.level) * 100) + '%';
+    }
+    const inFightView = mode !== 'run';
+    const base = inFightView ? run.fightFront : run.z - (run.encounterDist - run.dist);
+    for (const m of run.monsters) {
+      if (!m.alive) continue;
+      const mx = inFightView ? (run.fightX || 0) : run.x;
+      const h = m.kind === 'boss' ? 3.9 : m.kind === 'troll' ? 2.5 : 1.6;
+      const [x, y, pz] = project(m.ox + mx, h, base - 4.3 + m.oz);
+      if (pz > 1) continue;
+      const d = getBar(i++);
+      d.style.display = '';
+      d.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      d.className = 'ubar foe' + (m.kind === 'boss' ? ' boss' : '');
+      d.querySelector('.lbl').textContent = m.kind === 'boss' ? 'Ogre Warlord' + (m.enraged ? ' 😡' : '') : '';
+      d.querySelector('.hp i').style.width = Math.max(0, m.hp / m.maxHp * 100) + '%';
+      d.querySelector('.xp').style.display = 'none';
+    }
+  }
+  for (; i < barPool.length; i++) barPool[i].style.display = 'none';
+  updateRoster(visible);
+}
+
+// Bottom roster: level, HP and XP for every member, always readable even when bars overlap
+let rosterSig = '';
+function updateRoster(visible) {
+  const el = $('roster');
+  if (!visible) { el.classList.add('hidden'); rosterSig = ''; return; }
+  el.classList.remove('hidden');
+  const sig = run.team.map(c => [c.id, c.cls, c.level, Math.ceil(c.hp), c.maxHp, Math.round(c.xp), c.slot, c.alive, gearText(c)].join(',')).join('|');
+  if (sig === rosterSig) return;
+  rosterSig = sig;
+  const order = run.team.slice().sort((a, b) => a.slot - b.slot);
+  el.innerHTML = order.map(c => {
+    const cl = D.CLASSES[c.cls];
+    return `<div class="rc${c.slot >= 3 ? ' back' : ''}${c.alive ? '' : ' down'}"><div class="rn">${cl.ico} ${cl.name}</div><div class="rr">Lv ${c.level} · ${c.slot < 3 ? 'front' : 'back'} ${gearText(c)}</div><div class="hp"><i style="width:${c.alive ? Math.max(0, c.hp / c.maxHp * 100) : 0}%"></i></div><div class="rh">${c.alive ? Math.ceil(c.hp) + '/' + c.maxHp : 'fallen'}</div><div class="xp"><i style="width:${Math.min(100, c.xp / D.xpNeeded(c.level) * 100)}%"></i></div></div>`;
+  }).join('');
+}
+
 function updateCamera() {
   const cz = run ? run.z : 0;
-  // fixed behind and above; stays centred on the road so steering is visible
   camera.position.set(0, 11.5, cz + 13.5);
   camera.lookAt(0, 0.5, cz - 7);
 }
@@ -974,6 +1128,7 @@ function frame(now) {
   updateScenery();
   updateCamera();
   updateFloats(dt);
+  updateBars();
   hudTick += dt;
   if (hudTick > 0.25 && run && mode !== 'end') { hudTick = 0; updateHud(); }
   renderer.render(scene, camera);
@@ -1011,16 +1166,24 @@ window.__cc = {
   startRun, goMenu,
   crewAlive,
   aliveMonsters: () => (run ? livingMonsters().length : 0),
-  killCrew: () => { if (run) { for (const c of run.crew) { c.alive = false; } loseRun(); } },
+  killCrew: () => { if (run) { for (const c of run.team) { c.alive = false; } loseRun(); } },
   winFightNow: () => { if (run && mode === 'fight') { for (const m of run.monsters) m.alive = false; winFight(); } },
   pickCard: (i) => { const el = $('cardsList').children[i]; if (el) pickCard(i, el); },
+  pickMember: (id) => { const m = id == null ? run.team[0] : memberById(id); if (m) applyPending(m); },
+  chooseClass: (cls) => { const b = document.querySelector(`.class-opt[data-cls=${cls}]`); if (b && !b.disabled) b.click(); },
+  openFormation: () => openFormation('run'),
+  tapSlot,
+  closeFormation,
   setSimScale: (n) => { simScale = n; },
-  addCrewUnits: (type, n) => { for (let i = 0; i < n; i++) addCrew(type); layoutCrew(); },
   jumpToFight: (n) => { if (!run) return; run.fightNo = n; run.nextFightDist = run.dist + 6; run.monsters = []; },
   setTargetX: (x) => { if (run) run.targetX = x; },
+  addXp: (n) => { if (run) { D.grantXp(run.team, n, run.bonus); } },
+  D,
   renderer,
   scene,
 };
 
+// persist migrated save right away
+persist();
 goMenu();
 requestAnimationFrame(frame);

@@ -1,0 +1,13 @@
+import { chromium } from '/usr/local/lib/pnpm/5/.pnpm/playwright@1.63.0-alpha-2026-08-31/node_modules/playwright/index.mjs';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 390, height: 664 } });
+const errs = [];
+p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+p.on('pageerror', e => errs.push('PAGEERROR ' + e.message + ' ' + (e.stack||'').split('\n')[1]));
+await p.goto('http://localhost:8000/index.html?test=1&seed=7');
+await p.waitForTimeout(1500);
+await p.click('#btnPlay'); await p.waitForTimeout(1500);
+await p.screenshot({ path: 'shots/d-run.png' });
+console.log(await p.evaluate(() => ({ v: __cc.version, mode: __cc.mode, team: __cc.run.team.map(m => m.cls + m.level + '@' + m.slot) })));
+console.log(errs);
+await b.close();
