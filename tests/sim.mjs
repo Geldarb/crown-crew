@@ -17,7 +17,7 @@ for (let i = 0; i < 20000; i++) {
       const up = r.stalls.filter(s => !s.taken && s.dist > r.dist - 1).sort((a, b) => a.dist - b.dist)[0];
       r.targetX = up && up.dist - r.dist < 40 ? up.x : 0;
     }
-    return { mode: __cc.mode, fight: r.fightNo, crew: __cc.crewAlive(), time: r.time, dist: r.dist, won: r.fightsWon, knights: r.crew.filter(c => c.alive && c.type === 'knight').length, stalls: r.stats.stalls, atk: r.atkBuff };
+    return { mode: __cc.mode, fight: r.fightNo, crew: __cc.crewAlive(), time: r.time, dist: r.dist, won: r.fightsWon, knights: r.crew.filter(c => c.alive && c.type === 'knight').length, stalls: r.stats.stalls, atk: +r.atkBuff.toFixed(2) };
   });
   if (s.mode === 'cards') {
     await p.evaluate(() => {
@@ -30,7 +30,7 @@ for (let i = 0; i < 20000; i++) {
       if (r.picksLeft > 0) { const j = cards.findIndex((c, i) => !r.picked.includes(i)); if (j >= 0) __cc.pickCard(j); }
     });
   }
-  if (s.fight !== lastFight && s.mode === 'fight') { lastFight = s.fight; log.push('F' + s.fight + ' t=' + s.time.toFixed(0) + 's crew=' + s.crew + ' k=' + s.knights + ' stalls=' + s.stalls + ' atk=' + s.atk.toFixed(2)); }
+  if (s.fight !== lastFight && s.mode === 'fight') { lastFight = s.fight; log.push('F' + s.fight + ' t=' + s.time.toFixed(0) + 's crew=' + s.crew + ' k=' + s.knights + ' stalls=' + s.stalls + ' atk=' + s.atk); }
   if (s.mode === 'end') { console.log(log.join('\n')); console.log('END', JSON.stringify(s), 'wall', ((Date.now() - t0) / 1000).toFixed(1)); const sv = await p.evaluate(() => JSON.stringify(__cc.save)); console.log('save', sv); break; }
   await p.waitForTimeout(60);
 }

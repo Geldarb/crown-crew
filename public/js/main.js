@@ -523,11 +523,17 @@ function monsterTurn() {
       }
       continue;
     }
-    const t = pickMonsterTarget(m);
-    if (!t) break;
-    const dmg = m.atk * (0.9 + rng() * 0.2);
+    let dmg = m.atk * (0.9 + rng() * 0.2);
     total += dmg;
-    damageCrew(t, dmg);
+    // heavy late-game blows cleave through: leftover damage carries on to the next target
+    for (let hits = 0; hits < 12 && dmg > 0.01; hits++) {
+      const t = pickMonsterTarget(m);
+      if (!t) break;
+      const pool = t.hp + (run.shield > 0 ? run.shield : 0);
+      damageCrew(t, dmg);
+      dmg -= pool;
+      if (dmg > 0.01) layoutCrew();
+    }
   }
   if (total > 0) {
     floatText('-' + Math.round(total), run.x, 2.6, run.z + 0.5, 'dmg-crew');

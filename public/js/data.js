@@ -124,8 +124,11 @@ export function isBossFight(fightNo) { return fightNo % 10 === 0; }
 
 export function enemyScale(fightNo) {
   const act = actOf(fightNo);
-  const hp = (1 + 0.10 * (fightNo - 1)) * (1 + 0.25 * act);
-  const atk = (1 + 0.06 * (fightNo - 1)) * (1 + 0.18 * act);
+  const f = fightNo - 1;
+  // smooth climb, a jump each act, and a late surge so runs end rather than snowball forever
+  const late = Math.pow(1.06, Math.max(0, fightNo - 12));
+  const hp = (1 + 0.10 * f) * (1 + 0.25 * act) * late;
+  const atk = (1 + 0.06 * f) * (1 + 0.18 * act) * Math.pow(late, 1.35);
   return { hp, atk, act };
 }
 
