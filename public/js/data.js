@@ -1,7 +1,7 @@
 // Crown Crew v0.2: data, saving, warband rules and the pure battle engine (no DOM, no Three.js),
 // so the same rules run in the browser and in the headless balance simulation.
 
-export const VERSION = 'v0.3';
+export const VERSION = 'v0.4';
 export const SAVE_KEY = 'crowncrew.save.v1';
 export const SAVE_VERSION = 2;
 export const MAX_TEAM = 5;
@@ -45,8 +45,8 @@ export const MONSTERS = {
 };
 
 export const BIOMES = [
-  { name: 'Sunlit Meadow', skyTop: '#3e8de8', skyMid: '#8fd0ff', skyHor: '#fff0c8', fog: '#cde6fa', fogNear: 38, fogFar: 168, ground: '#63b444', road: '#cfa96e', roadEdge: '#9b7444', sun: '#fff4d4', sunInt: 1.75, hemiSky: '#dff0ff', hemiGnd: '#597a3e', hemiInt: 1.05, mtn1: '#6f9ac2', mtn2: '#557ea6', grass: '#4ca136', hasVillagers: true, torches: false },
-  { name: 'Dark Forest', skyTop: '#101830', skyMid: '#24355a', skyHor: '#3f5373', fog: '#273654', fogNear: 30, fogFar: 145, ground: '#2a4f36', road: '#685b4c', roadEdge: '#473e34', sun: '#b8d4ff', sunInt: 1.15, hemiSky: '#6d88b8', hemiGnd: '#1e3328', hemiInt: 0.9, mtn1: '#233252', mtn2: '#17233b', grass: '#234a31', hasVillagers: false, torches: true },
+  { name: 'Lush Meadow Trail', skyTop: '#2f95f0', skyMid: '#86d6ff', skyHor: '#fff4d1', fog: '#c8e8fa', fogNear: 42, fogFar: 175, ground: '#5db840', road: '#c8a86b', roadEdge: '#7d8a45', sun: '#fff6d6', sunInt: 1.85, hemiSky: '#e4f5ff', hemiGnd: '#4f7d36', hemiInt: 1.1, mtn1: '#6a9ec4', mtn2: '#4f82ab', grass: '#44a834', rayColor: '#fff4b8', hasVillagers: true, torches: false },
+  { name: 'Dark Forest Canopy', skyTop: '#0d1f1c', skyMid: '#1b3d34', skyHor: '#2d5949', fog: '#1b3830', fogNear: 24, fogFar: 112, ground: '#21472c', road: '#5d5542', roadEdge: '#2f4a2e', sun: '#c9ffba', sunInt: 1.25, hemiSky: '#7ab896', hemiGnd: '#1b3624', hemiInt: 0.95, mtn1: '#1a382c', mtn2: '#10261e', grass: '#1f5732', rayColor: '#d8ff99', hasVillagers: false, torches: true },
   { name: 'Golden Dusk Road', skyTop: '#4e2d68', skyMid: '#c45b63', skyHor: '#ffba73', fog: '#e89d73', fogNear: 36, fogFar: 162, ground: '#6e8c37', road: '#b88b58', roadEdge: '#7d5b35', sun: '#ffbd75', sunInt: 1.65, hemiSky: '#ffd3a8', hemiGnd: '#5a4d34', hemiInt: 0.95, mtn1: '#6b4768', mtn2: '#4a3152', grass: '#5a7d2e', hasVillagers: true, torches: true },
   { name: 'Haunted Woods', skyTop: '#19112b', skyMid: '#362354', skyHor: '#5a3d73', fog: '#3b2957', fogNear: 28, fogFar: 142, ground: '#30344d', road: '#554d60', roadEdge: '#393242', sun: '#d4b8ff', sunInt: 1.1, hemiSky: '#8c72b8', hemiGnd: '#221f33', hemiInt: 0.88, mtn1: '#2e2047', mtn2: '#1e1433', grass: '#3a3b5e', hasVillagers: false, torches: true },
   { name: 'Frozen Highlands', skyTop: '#5ca0db', skyMid: '#a9d4f5', skyHor: '#eef7ff', fog: '#d7ebfc', fogNear: 38, fogFar: 166, ground: '#dce8f0', road: '#aebbc4', roadEdge: '#7d8c96', sun: '#ffffff', sunInt: 1.6, hemiSky: '#eef8ff', hemiGnd: '#8ba4b5', hemiInt: 1.15, mtn1: '#8fb3cf', mtn2: '#6d93b5', grass: '#a6c4d4', hasVillagers: true, torches: false },

@@ -18,6 +18,8 @@ const types = {
   '.gltf': 'model/gltf+json',
   '.bin': 'application/octet-stream',
   '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
 };
 const compressible = new Set(['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.glb', '.gltf']);
 
@@ -29,7 +31,7 @@ http.createServer((req, res) => {
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
     const ext = path.extname(file);
-    const cache = p.startsWith('/assets/models/') ? 'public, max-age=604800' : 'no-cache';
+    const cache = p.startsWith('/assets/') ? 'public, max-age=604800' : 'no-cache';
     const headers = { 'content-type': types[ext] || 'application/octet-stream', 'cache-control': cache, 'vary': 'Accept-Encoding' };
     const ae = req.headers['accept-encoding'] || '';
     if (compressible.has(ext) && ae.includes('gzip') && data.length > 1024) {
@@ -44,4 +46,4 @@ http.createServer((req, res) => {
       res.end(data);
     }
   });
-}).listen(process.env.PORT || 8000, () => console.log('Crown Crew v0.3 serving'));
+}).listen(process.env.PORT || 8000, () => console.log('Crown Crew v0.4 serving'));

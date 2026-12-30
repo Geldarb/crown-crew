@@ -1,4 +1,4 @@
-// Crown Crew v0.3 - main game (small warband)
+// Crown Crew v0.4 - immersion update (hero camera, CC0 audio, impact juice, particles, Ulala biomes)
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
 import * as D from './data.js';
@@ -23,46 +23,18 @@ const store = (() => { try { const s = window.localStorage; s.getItem('x'); retu
 let save = loadSave(store);
 const persist = () => writeSave(store, save);
 
-// ---------------- Audio ----------------
-const AudioFX = (() => {
-  let ctx = null;
-  function ac() { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ctx = null; } } if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); return ctx; }
-  function tone(freq, dur, type = 'square', vol = 0.08, slide = 0) {
-    if (save.muted) return;
-    const c = ac(); if (!c) return;
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(freq, c.currentTime);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), c.currentTime + dur);
-    g.gain.setValueAtTime(vol, c.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur);
-    o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + dur + 0.02);
-  }
-  function noise(dur, vol = 0.12, freq = 1200) {
-    if (save.muted) return;
-    const c = ac(); if (!c) return;
-    const n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const src = c.createBufferSource(); src.buffer = buf;
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq;
-    const g = c.createGain(); g.gain.value = vol;
-    src.connect(f).connect(g).connect(c.destination); src.start();
-  }
-  return {
-    unlock: () => ac(),
-    swing: () => noise(0.08, 0.05, 2500),
-    hit: () => { noise(0.1, 0.12, 700); tone(140, 0.08, 'square', 0.05, -60); },
-    stall: () => { tone(660, 0.1, 'triangle', 0.08); setTimeout(() => tone(880, 0.14, 'triangle', 0.08), 90); },
-    card: () => { tone(520, 0.08, 'triangle', 0.08); setTimeout(() => tone(780, 0.12, 'triangle', 0.08), 80); },
-    win: () => { [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.08), i * 110)); },
-    boss: () => { tone(110, 0.6, 'sawtooth', 0.09, -40); },
-    coin: () => tone(1200, 0.06, 'square', 0.04, 300),
-    buy: () => { tone(440, 0.08, 'square', 0.06); setTimeout(() => tone(660, 0.12, 'square', 0.06), 70); },
-    lose: () => { [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.08), i * 180)); },
-  };
-})();
-
-// ---------------- Renderer ----------------
+import { createAudio } from './audio.js';
+import { createFX } from './fx.js';
 import { createWorld, roadX, ROAD_HALF } from './world.js';
+
+const AudioFX = createAudio(() => save);
+// Mobile autoplay rule: unlock audio on first user gesture anywhere
+const firstGesture = () => { AudioFX.unlock(); };
+window.addEventListener('pointerdown', firstGesture, { passive: true });
+window.addEventListener('click', (e) => {
+  AudioFX.unlock();
+  if (e.target && e.target.closest && e.target.closest('button')) AudioFX.click();
+});
 import { loadCharacterModels, isModelsReady, createCrewRig, createMonsterRig } from './characters.js';
 
 // Start loading KayKit CC0 GLB models immediately
@@ -137,6 +109,7 @@ const stallPools = {
 };
 
 const world = createWorld(scene, hemi, sun);
+const fx = createFX(scene);
 
 // ---------------- Rig pools for KayKit crew, monsters & menu showcase ----------------
 const crewRigs = new Map();    // member.id -> { rig, cls, builtReady }
@@ -219,7 +192,8 @@ let paused = false;
 let simScale = 1;
 let run = null;
 let biomeIdx = 0;
-let camX = roadX(0);
+let camX = roadX(0), camY = 5.4, camZOff = 8.4, camLookY = 1.8, camLookZOff = -14, camRoll = 0;
+let stepTimer = 0;
 
 function decorate(m) {
   const cx = run ? roadX(run.dist) + run.x : roadX(0);
@@ -262,6 +236,7 @@ function newRun() {
   biomeIdx = 0;
   applyBiome(0, true);
   camX = roadX(0);
+  AudioFX.setMusicMode('travel');
   spawnAhead();
   prepareEncounter();
 }
@@ -315,6 +290,7 @@ function prepareEncounter() {
   }
   run.monsters = mons;
   run.encounterDist = run.nextFightDist;
+  run.hornPlayed = false;
   run.stalls = run.stalls.filter(s => Math.abs(s.dist - run.encounterDist) > 8);
 }
 
@@ -388,8 +364,9 @@ function startFight() {
   run.fightFront = run.z;
   run.fightX = roadX(run.dist) + run.x;
   run.fightRoadX = roadX(run.encounterDist);
+  AudioFX.setMusicMode('battle');
   if (isBossFight(run.fightNo)) { banner('⚔️ BOSS: Ogre Warlord!', 1.6); AudioFX.boss(); }
-  else banner('Fight ' + run.fightNo, 0.85);
+  else { if (!run.hornPlayed) { run.hornPlayed = true; AudioFX.horn(); } banner('Fight ' + run.fightNo, 0.85); }
   updateHud();
 }
 
@@ -417,6 +394,20 @@ function showEvents(events) {
         else mr.triggerHit(sp);
       }
       const [x, z] = monsterPos(e.target);
+      const hy = e.target.kind === 'boss' ? 2.4 : e.target.kind === 'troll' ? 1.6 : 1.05;
+      const big = e.dmg >= 14 || e.target.kind === 'boss' || !e.target.alive;
+      fx.spawnSparks(x, hy, z, !e.target.alive ? '#ffec70' : '#ffd24a', big ? 8 : 4);
+      fx.spawnBonk(x, hy, z, big);
+      AudioFX.bonk(big);
+      if (big) { fx.triggerHitStop(0.042); fx.addShake(e.target.kind === 'boss' ? 0.24 : 0.14); }
+      if (!e.target.alive) {
+        AudioFX.death();
+        if (e.target.kind === 'boss') {
+          fx.triggerBossSlowMo();
+          fx.spawnSparks(x, hy + 0.5, z, '#fff5a8', 18);
+          AudioFX.horn();
+        }
+      }
       floatText('-' + Math.max(1, Math.round(e.dmg)), x, e.target.kind === 'boss' ? 4.2 : e.target.kind === 'troll' ? 2.8 : 1.9, z, 'dmg-enemy');
     } else if (e.type === 'hurt') {
       if (e.src) {
@@ -430,8 +421,14 @@ function showEvents(events) {
         if (e.died) cr.triggerDeath();
         else cr.triggerHit(sp);
       }
-      if (e.dmg >= 0.5) floatText('-' + Math.max(1, Math.round(e.dmg)), c.x, 2.1, c.z, 'dmg-crew');
-      if (e.died) floatText('✖', c.x, 2.6, c.z, 'dmg-crew');
+      if (e.dmg >= 0.5) {
+        const big = e.dmg >= 12 || (e.src && e.src.kind === 'boss');
+        fx.spawnSparks(c.x, 1.1, c.z, '#ff8b6b', big ? 7 : 4);
+        fx.spawnBonk(c.x, 1.1, c.z, big);
+        if (big) fx.addShake(0.18);
+        floatText('-' + Math.max(1, Math.round(e.dmg)), c.x, 2.1, c.z, 'dmg-crew');
+      }
+      if (e.died) { AudioFX.death(); floatText('✖', c.x, 2.6, c.z, 'dmg-crew'); }
     } else if (e.type === 'absorb') {
       const c = e.target;
       floatText('✨' + Math.round(e.amt), c.x + 0.3, 2.5, c.z, 'buff');
@@ -505,6 +502,7 @@ function winFight() {
 
 function loseRun() {
   mode = 'end';
+  AudioFX.setMusicMode('travel');
   AudioFX.lose();
   finishRun();
 }
@@ -815,7 +813,8 @@ function updateHud() {
 function refreshMenu() {
   $('menuCrowns').textContent = '👑 ' + save.crowns;
   $('menuBest').textContent = 'Best fight ' + (save.bestFight || 0);
-  const mt = save.muted ? '🔇 Sound off' : '🔊 Sound on';
+  const vol = typeof save.volume === 'number' ? save.volume : 0.7;
+  const mt = save.muted ? '🔇 Sound off' : vol >= 0.9 ? '🔊 Sound 100%' : vol >= 0.5 ? '🔉 Sound 65%' : '🔈 Sound 30%';
   $('btnMute').textContent = mt; $('btnPauseMute').textContent = mt;
 }
 
@@ -824,6 +823,7 @@ function goMenu() {
   clearCrewRigs();
   clearMonsterRigs();
   hide('hud'); hideAllScreens();
+  AudioFX.setMusicMode('travel');
   biomeIdx = 0; applyBiome(0);
   camX = roadX(0);
   refreshMenu();
@@ -1031,7 +1031,16 @@ $('btnHowBack').addEventListener('click', () => { hide('screen-how'); show(howRe
 $('btnCredits').addEventListener('click', () => { hideAllScreens(); show('screen-credits'); });
 $('btnCreditsBack').addEventListener('click', () => { hide('screen-credits'); show('screen-menu'); });
 
-function toggleMute() { save.muted = !save.muted; persist(); refreshMenu(); }
+function toggleMute() {
+  const vol = typeof save.volume === 'number' ? save.volume : 0.7;
+  if (save.muted) { save.muted = false; save.volume = 1.0; }
+  else if (vol >= 0.9) { save.volume = 0.65; }
+  else if (vol >= 0.5) { save.volume = 0.3; }
+  else { save.muted = true; }
+  AudioFX.syncMute();
+  persist();
+  refreshMenu();
+}
 $('btnMute').addEventListener('click', toggleMute);
 $('btnPauseMute').addEventListener('click', toggleMute);
 
@@ -1065,6 +1074,19 @@ function updateRun(dt) {
   }
   if (run.dist > run.nextStallDist - 150) spawnAhead();
   if (!run.monsters.length) prepareEncounter();
+  // Battle horn when monster camp comes into close view
+  if (!run.hornPlayed && run.encounterDist - run.dist < 18) {
+    run.hornPlayed = true;
+    AudioFX.horn();
+  }
+  // Rhythmic footsteps, armour clank, and footstep dust puffs
+  stepTimer -= dt;
+  if (stepTimer <= 0) {
+    stepTimer = 0.33;
+    const hasArmour = run.team.some(m => m.alive && (m.cls === 'knight' || m.cls === 'paladin' || m.cls === 'warlord' || m.cls === 'halberdier'));
+    AudioFX.footstep(hasArmour);
+    for (const c of run.team) if (c.alive) fx.spawnDust(c.x, c.z);
+  }
   if (run.dist >= run.nextFightDist) startFight();
   updateHud();
 }
@@ -1234,12 +1256,59 @@ function updateRoster(visible) {
 function updateCamera(dt) {
   const cz = run ? run.z : 0;
   const cd = run ? run.dist : 0;
-  const targetX = roadX(cd + 3);
-  const k = 1 - Math.exp(-Math.min(0.05, dt || 0.016) * 6);
-  camX += (targetX - camX) * k;
-  const lookX = camX + (roadX(cd + 18) - camX) * 0.35;
-  camera.position.set(camX, 11.2, cz + 13.0);
-  camera.lookAt(lookX, 0.8, cz - 8);
+  const stepDt = Math.min(0.05, dt || 0.016);
+  const k = 1 - Math.exp(-stepDt * 5.2);
+  const inTravel = run && mode === 'run';
+  const inMenu = !run;
+
+  let tX = roadX(cd + 3);
+  let tY = 9.6;
+  let tZOff = 11.8;
+  let tLookY = 0.9;
+  let tLookZOff = -6.0;
+  let tRoll = 0;
+
+  if (inTravel) {
+    const distToCamp = Math.max(0, run.encounterDist - run.dist);
+    const approach = Math.max(0, Math.min(1, 1 - distToCamp / 18));
+    // Hero-height-ish camera behind crew (Ulala vibe), slow push-in toward camp
+    tX = roadX(cd + 1.5) + run.x * 0.42;
+    tY = 5.15 - approach * 0.35;
+    tZOff = 8.5 - approach * 0.85;
+    tLookY = 1.85 - approach * 0.25;
+    tLookZOff = -15.5;
+    const roadCurve = roadX(cd + 8) - roadX(cd);
+    tRoll = Math.max(-0.04, Math.min(0.04, -(run.targetX - run.x) * 0.016 - roadCurve * 0.008));
+  } else if (inMenu) {
+    tX = roadX(0);
+    tY = 5.2;
+    tZOff = 8.0;
+    tLookY = 1.6;
+    tLookZOff = -12;
+  } else if (run) {
+    // Tactical fight framing (stay cleanly underneath canopy tunnel in forest biomes)
+    tX = run.fightRoadX ?? roadX(run.encounterDist);
+    if (biomeIdx % 2 === 1) { tY = 7.6; tZOff = 10.6; tLookY = 1.2; }
+  }
+
+  camX += (tX - camX) * k;
+  camY += (tY - camY) * k;
+  camZOff += (tZOff - camZOff) * k;
+  camLookY += (tLookY - camLookY) * k;
+  camLookZOff += (tLookZOff - camLookZOff) * k;
+  camRoll += (tRoll - camRoll) * k;
+
+  const swayY = inTravel ? Math.sin(elapsed * 7.2) * 0.055 : 0;
+  const swayX = inTravel ? Math.cos(elapsed * 3.6) * 0.045 : 0;
+  const [shX, shY] = fx.getShakeOffset(elapsed);
+
+  const lookX = inTravel
+    ? camX + (roadX(cd + 16) - camX) * 0.45
+    : camX;
+
+  camera.position.set(camX + swayX + shX, camY + swayY + shY, cz + camZOff);
+  camera.lookAt(lookX, camLookY, cz + camLookZOff);
+  camera.rotation.z += camRoll;
 }
 
 // ---------------- Loop ----------------
@@ -1252,7 +1321,8 @@ function frame(now) {
   last = now;
   perf.frames++; perf.time += raw; if (raw > perf.worst) perf.worst = raw;
   if (perf.time >= 1) { perf.fps = Math.round(perf.frames / perf.time); perf.frames = 0; perf.time = 0; }
-  const dt = paused ? 0 : raw * simScale;
+  const stepped = paused ? 0 : fx.stepTimers(raw);
+  const dt = stepped * simScale;
   elapsed += dt;
   if (bannerTimer > 0) { bannerTimer -= raw; if (bannerTimer <= 0) $('banner').classList.remove('show'); }
   if (!paused && run) {
@@ -1261,7 +1331,10 @@ function frame(now) {
   }
   world.update(elapsed, dt, run, biomeIdx);
   drawUnits(elapsed, dt);
-  updateCamera(dt);
+  updateCamera(raw);
+  const curB = biomeFor(biomeIdx);
+  fx.update(dt, elapsed, roadX(run ? run.dist : 0), run ? run.z : 0, biomeIdx, camera);
+  AudioFX.update(raw, biomeIdx, !!(curB && curB.torches), !paused && mode !== 'end');
   updateFloats(raw);
   updateBars();
   renderer.render(scene, camera);
@@ -1296,6 +1369,8 @@ window.__cc = {
   get save() { return save; },
   perf,
   modelsReady: isModelsReady,
+  setBiome: (idx) => applyBiome(idx),
+  audio: AudioFX,
   roadX,
   camera: () => camera.position.toArray(),
   startRun, goMenu,

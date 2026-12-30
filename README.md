@@ -1,18 +1,22 @@
-# Crown Crew (v0.3)
+# Crown Crew (v0.4)
 
 A cartoon medieval 3D warband roguelike for phone browsers, designed by Bradley Errock.
 
 - **Live game:** https://crown-crew.onrender.com
 - **Run locally:** `npm start` (serves `./public` on port 8000)
 
-## What's in v0.3
-- **Faster pace:** 2x combat speed is now the baseline 1x (with 2x/4x relative to it), snappier swings and hits, halved road distances between fights, and quicker reward menus.
-- **Animated KayKit characters:** Rigged CC0 medieval heroes (Peasant, Knight, Paladin, Spearman, Halberdier, Monk, Abbot, Berserker, Warlord) and Skeleton Archers with `AnimationMixer` crossfades, per-unit walk offsets, attack/hit/death animations, plus articulated low-poly Goblins, Trolls and the Ogre Warlord boss.
-- **Living winding world:** Gently curving road, sky dome gradient, parallax mountains, horizon castle, swaying grass, birds, flickering torches, waving villagers, visible monster camps up the road, and distinct biome lighting.
-- **Skill tree tooltips:** Touch-friendly upgrade inspector showing name, description, current vs next-level effect, cost, and an explicit Upgrade button.
+## What's in v0.4 (Immersion Update)
+- **Hero-height travel camera (1b):** Lower, closer behind-the-crew camera during road travel with gentle march sway, slight lean into turns, and a slow push-in as monster camps appear, gliding smoothly up to tactical fight framing when battle begins.
+- **CC0 medieval music, SFX & biome ambience (2a):** Travel music that crossfades into a battle track in fights, footsteps & armour clank, birdsong/forest ambience, torch crackle, battle horn when monsters appear, swings/bonks/hits/deaths, UI clicks, and a saved volume/mute toggle.
+- **Combat impact juice (2b):** Brief hit-stop on heavy hits, light damped screen shake, cartoon sparks and "bonk" impact rings, floating damage numbers, and slow-mo on boss killing blows.
+- **Weather & particles (2e):** Instanced dust puffs from marching feet, drifting leaves in sunlit/dusk meadows, glowing fireflies in the Dark Forest, and light rain/snow in later biomes.
+- **Walk-through environments:** Lush meadow trail tightly bordered with bushes, wildflowers, leafy plants, mossy rocks and CC0 KayKit trees; Dark Forest transformed into a lush canopy tunnel with overhanging trees, giant ferns, hanging vines, and diagonal god-ray light shafts.
 
-## Credits & Licences
-- **KayKit Character Pack: Adventurers (1.0)** by Kay Lousberg (https://www.kaylousberg.com / https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) — **CC0 1.0 Public Domain**.
-- **KayKit Character Pack: Skeletons (1.0)** by Kay Lousberg (https://www.kaylousberg.com / https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) — **CC0 1.0 Public Domain**.
+## Credits & Licences (all CC0 1.0 / MIT)
+- **KayKit Character Pack: Adventurers (1.0)** by Kay Lousberg (https://www.kaylousberg.com) — **CC0 1.0 Public Domain**.
+- **KayKit Character Pack: Skeletons (1.0)** by Kay Lousberg (https://www.kaylousberg.com) — **CC0 1.0 Public Domain**.
+- **KayKit Medieval Hexagon Pack (1.0)** by Kay Lousberg (https://www.kaylousberg.com) — **CC0 1.0 Public Domain**.
+- **"Medieval: Minstrel Dance"** by RandomMind (https://opengameart.org/content/medieval-minstrel-dance) — **CC0 1.0 Public Domain**.
+- **"RPG Battle Theme II"** by CleytonKauffman (https://opengameart.org/content/rpg-battle-theme-ii) — **CC0 1.0 Public Domain**.
 - **Three.js r160** — MIT licence.
-- Game code, articulated monster rigs, world scenery, icons and procedural audio — original for Crown Crew.
+- Game code, articulated monster rigs, meadow/canopy foliage, particles, icons and Web Audio SFX — original for Crown Crew.
