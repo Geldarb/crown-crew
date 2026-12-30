@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Crown Crew v0.2</title>
+<title>Crown Crew v0.3</title>
 <meta name="description" content="Crown Crew: a cartoon medieval warband roguelike. Steer your warband, win turn-based brawls, earn Crowns.">
 <meta name="theme-color" content="#2b4a7a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -36,7 +36,7 @@
 
   <div id="screen-menu" class="screen">
     <div class="panel menu-panel">
-      <div class="logo"><span class="crown">&#128081;</span><h1>Crown Crew</h1><div class="ver">v0.2</div></div>
+      <div class="logo"><span class="crown">&#128081;</span><h1>Crown Crew</h1><div class="ver">v0.3</div></div>
       <p class="tag">Raise one peasant into a warband of five. March the king's road. Brawl the monsters.</p>
       <div class="stats-row"><span id="menuCrowns">&#128081; 0</span><span id="menuBest">Best 0 m</span></div>
       <button class="btn primary big" id="btnPlay">&#9876; March!</button>
@@ -108,7 +108,12 @@
     <div class="panel tree-panel">
       <div class="panel-head"><button class="btn small back" id="btnTreeBack">&#8592; Back</button><h2>Skill Tree</h2><span class="pill" id="treeCrowns">&#128081; 0</span></div>
       <div class="tree-scroll" id="treeScroll"><div class="tree" id="tree"></div></div>
-      <p class="tree-msg" id="treeMsg"></p>
+      <div class="tree-tip" id="treeTip">
+        <div class="tip-head"><span id="tipIcon">&#128220;</span><strong id="tipName">Tap any upgrade</strong><span class="tip-lvl" id="tipLvl"></span></div>
+        <div class="tip-desc" id="tipDesc">Tap or hold a node to see what it does, its current and next-level effect, and cost.</div>
+        <div class="tip-eff" id="tipEffect"></div>
+        <div class="tip-foot"><span class="tip-cost" id="tipCost"></span><button class="btn primary small hidden" id="btnTipBuy">Upgrade</button></div>
+      </div>
     </div>
   </div>
 
@@ -146,9 +151,10 @@
     <div class="panel text-panel">
       <div class="panel-head"><button class="btn small back" id="btnCreditsBack">&#8592; Back</button><h2>Credits</h2></div>
       <div class="scroll-body">
-        <p><b>Crown Crew v0.2</b></p>
+        <p><b>Crown Crew v0.3</b></p>
         <p>Game design: Bradley Errock.</p>
-        <p>All models, scenery, icons and sound effects are original, built from simple shapes and synthesised in code for this game.</p>
+        <p>Animated character models: <b>KayKit Character Pack: Adventurers (1.0)</b> and <b>KayKit Character Pack: Skeletons (1.0)</b> by <b>Kay Lousberg</b> (kaylousberg.com), used under the <b>CC0 1.0 Public Domain</b> licence.</p>
+        <p>Monster rigs, medieval scenery, winding road, icons and sound effects are original, built and synthesised in code for this game.</p>
         <p>3D engine: <b>Three.js r160</b> (MIT licence), bundled with the game.</p>
         <p>Inspired by the crowd-runner genre. No assets, names, code or logos from other games are used.</p>
       </div>

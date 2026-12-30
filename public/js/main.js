@@ -1,4 +1,4 @@
-// Crown Crew v0.2 - main game (small warband)
+// Crown Crew v0.3 - main game (small warband)
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
 import * as D from './data.js';
@@ -62,36 +62,44 @@ const AudioFX = (() => {
 })();
 
 // ---------------- Renderer ----------------
+import { createWorld, roadX, ROAD_HALF } from './world.js';
+import { loadCharacterModels, isModelsReady, createCrewRig, createMonsterRig } from './characters.js';
+
+// Start loading KayKit CC0 GLB models immediately
+loadCharacterModels();
+
+// ---------------- Renderer ----------------
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 260);
-const hemi = new THREE.HemisphereLight('#ffffff', '#6b7a55', 1.0);
+const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 360);
+const hemi = new THREE.HemisphereLight('#dff0ff', '#597a3e', 1.05);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff4d6', 1.6);
-sun.position.set(6, 14, 8);
+const sun = new THREE.DirectionalLight('#fff4d4', 1.75);
+sun.position.set(8, 16, 10);
 scene.add(sun);
-scene.fog = new THREE.Fog('#bfe3ff', 45, 150);
+scene.fog = new THREE.Fog('#cde6fa', 38, 138);
 scene.background = new THREE.Color('#8fd0ff');
 
-const unitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // keep horizontal view usable in portrait
   camera.fov = camera.aspect < 0.8 ? 62 : 55;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
 resize();
 
-// ---------------- Instanced pools ----------------
+// ---------------- Instanced pools (shadows & roadside stalls) ----------------
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+
 class Pool {
-  constructor(geo, cap, material = unitMat) {
+  constructor(geo, cap, material = flatMat) {
     this.cap = cap; this.count = 0;
     this.mesh = new THREE.InstancedMesh(geo, material, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -101,19 +109,9 @@ class Pool {
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(col, 3);
     scene.add(this.mesh);
   }
-  grow() {
-    const old = this.mesh;
-    const cap = this.cap * 2;
-    const m = new THREE.InstancedMesh(old.geometry, old.material, cap);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.frustumCulled = false;
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
-    scene.add(m); scene.remove(old); old.dispose();
-    this.mesh = m; this.cap = cap;
-  }
   begin() { this.count = 0; }
   push(px, py, pz, ry, sx, sy, sz, tint) {
-    if (this.count >= this.cap) this.grow();
+    if (this.count >= this.cap) return;
     _p.set(px, py, pz); _q.setFromAxisAngle(_up, ry); _s.set(sx, sy, sz);
     _m.compose(_p, _q, _s);
     this.mesh.setMatrixAt(this.count, _m);
@@ -127,70 +125,89 @@ class Pool {
     this.mesh.instanceColor.needsUpdate = true;
   }
 }
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
-const _up = new THREE.Vector3(0, 1, 0);
 
-const pools = {
-  peasant: new Pool(M.peasantGeo(), 8),
-  knight: new Pool(M.knightGeo(), 8),
-  spearman: new Pool(M.spearmanGeo(), 8),
-  monk: new Pool(M.monkGeo(), 8),
-  berserker: new Pool(M.berserkerGeo(), 8),
-  paladin: new Pool(M.paladinGeo(), 8),
-  halberdier: new Pool(M.halberdierGeo(), 8),
-  abbot: new Pool(M.abbotGeo(), 8),
-  warlord: new Pool(M.warlordGeo(), 8),
-  gSword: new Pool(M.gearSwordGeo(), 8),
-  gShield: new Pool(M.gearShieldGeo(), 8),
-  gHelmet: new Pool(M.gearHelmetGeo(), 8),
-  goblin: new Pool(M.goblinGeo(false), 256),
-  goblinA: new Pool(M.goblinGeo(true), 128),
-  troll: new Pool(M.trollGeo(false), 64),
-  trollA: new Pool(M.trollGeo(true), 64),
-  skeleton: new Pool(M.skeletonGeo(false), 128),
-  skeletonA: new Pool(M.skeletonGeo(true), 64),
-  boss: new Pool(M.bossGeo(), 4),
-};
-// blob shadows
-const shadowGeo = new THREE.CircleGeometry(0.42, 10); shadowGeo.rotateX(-Math.PI / 2);
-const shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.22, depthWrite: false });
-const shadows = new Pool(shadowGeo, 512, shadowMat);
+const shadowGeo = new THREE.CircleGeometry(0.48, 12); shadowGeo.rotateX(-Math.PI / 2);
+const shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.24, depthWrite: false });
+const shadows = new Pool(shadowGeo, 128, shadowMat);
 
-// scenery pools
-const scen = {
-  house: new Pool(M.houseGeo('#f1d7a8', '#b5432f'), 80, flatMat),
-  house2: new Pool(M.houseGeo('#e8c9c0', '#6b4a8a'), 60, flatMat),
-  tree: new Pool(M.treeGeo('#3f9a3a', '#4fb04a'), 120, flatMat),
-  pine: new Pool(M.pineGeo('#1f4f3a'), 160, flatMat),
-  pine2: new Pool(M.pineGeo('#2d3d5a'), 100, flatMat),
-  fence: new Pool(M.fenceGeo(), 120, flatMat),
-  rock: new Pool(M.rockGeo(), 80, flatMat),
-  hay: new Pool(M.hayGeo(), 60, flatMat),
-  mush: new Pool(M.mushroomGeo(), 80, flatMat),
-};
 const stallPools = {
   smith: new Pool(M.blacksmithGeo(), 8, flatMat),
   healer: new Pool(M.healerGeo(), 8, flatMat),
   shrine: new Pool(M.shrineGeo(), 8, flatMat),
 };
 
-// ground & road
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 600), new THREE.MeshLambertMaterial({ color: '#6dbb4a' }));
-ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02;
-scene.add(ground);
-const ROAD_HALF = 5;
-const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF * 2, 600), new THREE.MeshLambertMaterial({ color: '#c9a36a' }));
-road.rotation.x = -Math.PI / 2; road.position.y = 0;
-scene.add(road);
-// road stripes (recycled)
-const stripeGeo = new THREE.PlaneGeometry(0.25, 2.2); stripeGeo.rotateX(-Math.PI / 2);
-const stripes = new Pool(stripeGeo, 80, new THREE.MeshBasicMaterial({ color: '#e8d3a0' }));
-const edgeGeo = new THREE.PlaneGeometry(0.35, 600); edgeGeo.rotateX(-Math.PI / 2);
-const edgeMat = new THREE.MeshLambertMaterial({ color: '#8d6b3e' });
-for (const sx of [-ROAD_HALF, ROAD_HALF]) { const e = new THREE.Mesh(edgeGeo, edgeMat); e.position.set(sx, 0.005, 0); scene.add(e); }
+const world = createWorld(scene, hemi, sun);
 
-// ---------------- World constants ----------------
-const CREW_SPEED = 7.5; // units per second (1 unit = 1 m)
+// ---------------- Rig pools for KayKit crew, monsters & menu showcase ----------------
+const crewRigs = new Map();    // member.id -> { rig, cls, builtReady }
+const monsterRigs = new Map(); // monster obj -> { rig, builtReady }
+let menuRigs = [];
+let menuBuiltReady = false;
+
+function clearCrewRigs() {
+  for (const { rig } of crewRigs.values()) { scene.remove(rig.root); rig.dispose(); }
+  crewRigs.clear();
+}
+function clearMonsterRigs() {
+  for (const { rig } of monsterRigs.values()) { scene.remove(rig.root); rig.dispose(); }
+  monsterRigs.clear();
+}
+function clearMenuRigs() {
+  for (const r of menuRigs) { scene.remove(r.root); r.dispose(); }
+  menuRigs = [];
+  menuBuiltReady = false;
+}
+
+function getCrewRig(c) {
+  const ready = isModelsReady();
+  let entry = crewRigs.get(c.id);
+  if (!entry || entry.cls !== c.cls || (!entry.builtReady && ready)) {
+    if (entry) { scene.remove(entry.rig.root); entry.rig.dispose(); }
+    const rig = createCrewRig(c.cls);
+    scene.add(rig.root);
+    entry = { rig, cls: c.cls, builtReady: ready };
+    crewRigs.set(c.id, entry);
+  }
+  return entry.rig;
+}
+
+function getMonsterRig(m) {
+  const ready = isModelsReady();
+  let entry = monsterRigs.get(m);
+  if (!entry || (!entry.builtReady && ready && m.kind === 'skeleton')) {
+    if (entry) { scene.remove(entry.rig.root); entry.rig.dispose(); }
+    const rig = createMonsterRig(m.kind, !!m.armoured);
+    scene.add(rig.root);
+    entry = { rig, builtReady: ready };
+    monsterRigs.set(m, entry);
+  }
+  return entry.rig;
+}
+
+function ensureMenuRigs() {
+  const ready = isModelsReady();
+  if (menuRigs.length && (menuBuiltReady || !ready)) return;
+  clearMenuRigs();
+  const showcase = [
+    ['knight', -1.5, -1.6, 0.2],
+    ['peasant', 0, -1.2, 0],
+    ['berserker', 1.5, -1.6, -0.2],
+    ['spearman', -0.85, -3.1, 0.12],
+    ['monk', 0.85, -3.1, -0.12],
+  ];
+  for (const [cls, x, z, ry] of showcase) {
+    const rig = createCrewRig(cls);
+    rig.root.position.set(roadX(0) + x, 0, z);
+    rig.root.rotation.y = ry;
+    rig.setState('idle');
+    scene.add(rig.root);
+    menuRigs.push(rig);
+  }
+  menuBuiltReady = ready;
+}
+
+// ---------------- World constants (v0.3 brisker pace) ----------------
+const CREW_SPEED = 9.0; // units per second
 const SLOT_POS = [
   { ox: -1.5, oz: 0 }, { ox: 0, oz: 0 }, { ox: 1.5, oz: 0 }, // front row (3)
   { ox: -0.8, oz: 1.9 }, { ox: 0.8, oz: 1.9 },               // back row (2)
@@ -202,15 +219,20 @@ let paused = false;
 let simScale = 1;
 let run = null;
 let biomeIdx = 0;
+let camX = roadX(0);
 
 function decorate(m) {
-  m.x = run ? run.x : 0; m.z = run ? run.z : 0;
+  const cx = run ? roadX(run.dist) + run.x : roadX(0);
+  m.x = cx; m.z = run ? run.z : 0;
   m.anim = Math.random() * 6.28; m.bob = Math.random() * 6.28;
   m.lunge = 0; m.hit = 0; m.acted = 0;
   return m;
 }
 
 function newRun() {
+  clearCrewRigs();
+  clearMonsterRigs();
+  clearMenuRigs();
   const b = bonuses(save);
   run = {
     z: 0, x: 0, targetX: 0, dist: 0,
@@ -218,8 +240,8 @@ function newRun() {
     bonus: b,
     atkBuff: 1, shield: 0,
     fightNo: 1, fightsWon: 0, kills: 0, bosses: 0,
-    nextFightDist: 50,
-    stalls: [], nextStallDist: 20,
+    nextFightDist: 26, // ~halved from v0.2's 50
+    stalls: [], nextStallDist: 10,
     monsters: [], encounterDist: 0,
     speed: save.speed || 1,
     time: 0, fightTime: 0,
@@ -229,24 +251,28 @@ function newRun() {
     lastRecruitOffer: null,
     bossEnraged: false,
     stats: { stalls: 0 },
-    queue: [], // pending class choices / promotions to show
+    queue: [],
     formReturn: 'run',
   };
-  run.crew = run.team; // alias used by some helpers
+  run.crew = run.team;
   run.team.push(decorate(D.makeMember(1, b.startLevel, b)));
   if (rng() < b.companion) run.team.push(decorate(D.makeMember(0, 1, b)));
   for (const m of run.team) if (m.pendingClass) run.queue.push(m.id);
   layoutCrew();
   biomeIdx = 0;
   applyBiome(0, true);
+  camX = roadX(0);
   spawnAhead();
+  prepareEncounter();
 }
 
 function layoutCrew() {
+  const cx = run ? roadX(run.dist) + run.x : roadX(0);
   for (const c of run.team) {
     if (c.x == null || Number.isNaN(c.x)) decorate(c);
     const p = SLOT_POS[c.slot] || SLOT_POS[1];
     c.ox = p.ox; c.oz = p.oz; c.row = c.slot < 3 ? 0 : 1;
+    if (mode === 'menu') { c.x = cx + c.ox; c.z = (run ? run.z : 0) + c.oz; }
   }
 }
 
@@ -255,148 +281,103 @@ function memberById(id) { return run.team.find(m => m.id === id); }
 
 // ---------------- Spawning ----------------
 function spawnAhead() {
-  while (run.nextStallDist < run.dist + 220) {
-    if (run.nextStallDist < run.nextFightDist - 9 && run.nextStallDist > run.nextFightDist - 80 && run.nextStallDist > run.dist + 5) {
+  while (run.nextStallDist < run.dist + 160) {
+    if (run.nextStallDist < run.nextFightDist - 6 && run.nextStallDist > run.dist + 4) {
       const kinds = ['smith', 'healer', 'shrine'];
       const kind = kinds[Math.floor(rng() * 3)];
       const side = rng() < 0.5 ? -1 : 1;
-      run.stalls.push({ kind, x: side * 2.9, dist: run.nextStallDist, taken: false });
+      run.stalls.push({ kind, x: side * 2.8, dist: run.nextStallDist, taken: false });
     }
-    run.nextStallDist += 16 + rng() * 8;
+    run.nextStallDist += 11 + rng() * 6;
   }
   run.stalls = run.stalls.filter(s => s.dist > run.dist - 15);
 }
 
 function prepareEncounter() {
+  clearMonsterRigs();
   const mons = D.makeMonsters(run.fightNo, rng);
   const boss = mons.find(m => m.kind === 'boss');
   const others = mons.filter(m => m.kind !== 'boss');
-  // archers stand at the back, trolls in the middle, goblins in front
   const rank = { goblin: 0, troll: 1, skeleton: 2 };
   others.sort((a, b) => rank[a.kind] - rank[b.kind]);
   const cols = Math.max(1, Math.min(5, others.length));
   others.forEach((m, i) => {
     const row = Math.floor(i / cols), inRow = Math.min(cols, others.length - row * cols), col = i - row * cols;
-    const spacing = others.some(o => o.kind === 'troll') ? 1.5 : 1.15;
+    const spacing = others.some(o => o.kind === 'troll') ? 1.55 : 1.25;
     m.ox = (col - (inRow - 1) / 2) * spacing;
-    m.oz = -row * 1.35;
+    m.oz = -row * 1.4;
     m.anim = rng() * 6.28; m.lunge = 0; m.hit = 0;
   });
   if (boss) {
-    const depth = Math.ceil(others.length / cols) * 1.35;
-    boss.ox = 0; boss.oz = -depth - 1.2;
+    const depth = Math.ceil(others.length / cols) * 1.4;
+    boss.ox = 0; boss.oz = -depth - 1.3;
     boss.anim = 0; boss.lunge = 0; boss.hit = 0;
   }
   run.monsters = mons;
   run.encounterDist = run.nextFightDist;
+  run.stalls = run.stalls.filter(s => Math.abs(s.dist - run.encounterDist) > 8);
 }
 
 // ---------------- Biomes ----------------
 function biomeFor(idx) { return BIOMES[idx % BIOMES.length]; }
-function applyBiome(idx, instant) {
-  const b = biomeFor(idx);
-  scene.background.set(b.sky);
-  scene.fog.color.set(b.fog);
-  ground.material.color.set(b.ground);
-  road.material.color.set(b.road);
+function applyBiome(idx) {
   biomeIdx = idx;
-}
-function biomeKind(idx) { return idx % 2; } // 0 village, 1 forest
-
-// ---------------- Scenery placement (deterministic per slot) ----------------
-function hash(n) { let x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
-function updateScenery() {
-  for (const k in scen) scen[k].begin();
-  const kind = biomeKind(biomeIdx);
-  const start = Math.floor((run ? run.dist : 0) / 6) - 4;
-  for (let i = start; i < start + 40; i++) {
-    const d = i * 6;
-    const z = run ? run.z - (d - run.dist) : -d;
-    for (const side of [-1, 1]) {
-      const h1 = hash(i * 2 + (side > 0 ? 1 : 0)), h2 = hash(i * 7 + (side > 0 ? 3 : 5)), h3 = hash(i * 13 + (side > 0 ? 9 : 4));
-      const x = side * (7 + h2 * 9);
-      const s = 0.8 + h3 * 0.6;
-      if (kind === 0) {
-        if (h1 < 0.28) scen[h3 < 0.5 ? 'house' : 'house2'].push(x + side * 2, 0, z, side > 0 ? -Math.PI / 2 : Math.PI / 2, s, s, s);
-        else if (h1 < 0.62) scen.tree.push(x, 0, z, h2 * 6, s, s, s);
-        else if (h1 < 0.78) scen.fence.push(side * 6.2, 0, z, 0, 1, 1, 1);
-        else if (h1 < 0.9) scen.hay.push(x, 0, z, h2 * 3, 1, 1, 1);
-        else scen.rock.push(x, 0, z, h2 * 6, 1, 1, 1);
-      } else {
-        if (h1 < 0.62) scen[h3 < 0.6 ? 'pine' : 'pine2'].push(x, 0, z, h2 * 6, s, s * (0.9 + h1 * 0.4), s);
-        else if (h1 < 0.8) scen.mush.push(side * (5.8 + h2 * 2), 0, z, 0, 1 + h3, 1 + h3, 1 + h3);
-        else if (h1 < 0.92) scen.rock.push(x, 0, z, h2 * 6, 1.2, 1.2, 1.2);
-        else scen.tree.push(x, 0, z, h2 * 6, s, s, s);
-      }
-    }
-  }
-  for (const k in scen) scen[k].end();
-  stripes.begin();
-  const s0 = Math.floor(((run ? run.dist : 0) - 20) / 5) * 5;
-  for (let d = s0; d < s0 + 200; d += 5) {
-    const z = run ? run.z - (d - run.dist) : -d;
-    stripes.push(0, 0.01, z, 0, 1, 1, 1);
-  }
-  stripes.end();
-  ground.position.z = road.position.z = run ? run.z - 150 : -150;
+  world.applyBiome(biomeFor(idx));
 }
 
 // ---------------- Floating texts (pooled DOM) ----------------
 const floatPool = [];
 function floatText(text, wx, wy, wz, cls = '') {
-  let el = floatPool.find(e => !e.busy);
-  if (!el) {
-    if (floatPool.length >= 28) return;
-    const d = document.createElement('div');
-    d.className = 'float';
-    $('app').appendChild(d);
-    el = { d, busy: false, t: 0 };
-    floatPool.push(el);
+  let f = floatPool.find(x => !x.active);
+  if (!f) {
+    const el = document.createElement('div'); el.className = 'float';
+    $('app').appendChild(el);
+    f = { el, active: false }; floatPool.push(f);
   }
-  el.busy = true; el.t = 0; el.wx = wx; el.wy = wy; el.wz = wz;
-  el.d.textContent = text; el.d.className = 'float ' + cls; el.d.style.opacity = '1';
+  f.active = true; f.t = 0; f.dur = 0.65; f.wx = wx; f.wy = wy; f.wz = wz;
+  f.el.textContent = text; f.el.className = 'float ' + cls; f.el.style.opacity = '1';
 }
-const _v = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
 function project(wx, wy, wz) {
-  _v.set(wx, wy, wz).project(camera);
-  return [(_v.x * 0.5 + 0.5) * window.innerWidth, (-_v.y * 0.5 + 0.5) * window.innerHeight, _v.z];
+  _v3.set(wx, wy, wz).project(camera);
+  return [(_v3.x * 0.5 + 0.5) * window.innerWidth, (-_v3.y * 0.5 + 0.5) * window.innerHeight, _v3.z];
 }
 function updateFloats(dt) {
-  for (const el of floatPool) {
-    if (!el.busy) continue;
-    el.t += dt;
-    const life = 1.1;
-    if (el.t > life) { el.busy = false; el.d.style.opacity = '0'; continue; }
-    const [x, y] = project(el.wx, el.wy + el.t * 1.4, el.wz);
-    el.d.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-    el.d.style.opacity = String(1 - Math.max(0, el.t - 0.6) / 0.5);
+  for (const f of floatPool) {
+    if (!f.active) continue;
+    f.t += dt;
+    if (f.t >= f.dur) { f.active = false; f.el.style.opacity = '0'; continue; }
+    const p = f.t / f.dur;
+    const [sx, sy] = project(f.wx, f.wy + p * 1.4, f.wz);
+    f.el.style.transform = `translate(-50%, -50%) translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+    f.el.style.opacity = String(1 - p * p);
   }
 }
 
 let bannerTimer = 0;
-function banner(text, dur = 1.6) { const b = $('banner'); b.textContent = text; b.classList.add('show'); bannerTimer = dur; }
+function banner(text, dur = 1.0) { const b = $('banner'); b.textContent = text; b.classList.add('show'); bannerTimer = dur; }
 
 // ---------------- Input: drag steering ----------------
-let dragging = false, dragStartX = 0, dragStartTarget = 0;
 const ROAD_LIMIT = ROAD_HALF - 0.9;
+let dragging = false, dragPid = null, dragStartX = 0, dragOriginX = 0;
 canvas.addEventListener('pointerdown', (e) => {
-  if (mode !== 'run') return;
-  dragging = true; dragStartX = e.clientX; dragStartTarget = run.targetX;
-  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  if (mode !== 'run' || paused) return;
   AudioFX.unlock();
+  dragging = true; dragPid = e.pointerId; dragStartX = e.clientX; dragOriginX = run.targetX;
+  canvas.setPointerCapture?.(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (!dragging || !run) return;
-  const dx = e.clientX - dragStartX;
-  const scale = (ROAD_HALF * 2) / (window.innerWidth * 0.92);
-  run.targetX = Math.max(-ROAD_LIMIT, Math.min(ROAD_LIMIT, dragStartTarget + dx * scale));
+  if (!dragging || e.pointerId !== dragPid || mode !== 'run') return;
+  const dx = (e.clientX - dragStartX) / Math.min(window.innerWidth, 500) * (ROAD_LIMIT * 2.5);
+  run.targetX = Math.max(-ROAD_LIMIT, Math.min(ROAD_LIMIT, dragOriginX + dx));
 });
-const endDrag = () => { dragging = false; };
+function endDrag(e) { if (e.pointerId === dragPid) { dragging = false; dragPid = null; } }
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 
-// ---------------- Combat ----------------
-const TURN_TIME = 0.7; // seconds per side at 1x
+// ---------------- Combat (v0.3: old 2x is the new 1x!) ----------------
+const TURN_TIME = 0.36; // seconds per side at 1x (was 0.7 in v0.2)
+const INTRO_TIME = 0.28; // snappy fight start (was 0.7 in v0.2)
 
 function startFight() {
   mode = 'fight';
@@ -405,35 +386,69 @@ function startFight() {
   run.fightStart = performance.now();
   layoutCrew();
   run.fightFront = run.z;
-  run.fightX = run.x;
-  if (isBossFight(run.fightNo)) { banner('⚔️ BOSS: Ogre Warlord!', 2.2); AudioFX.boss(); }
-  else banner('Fight ' + run.fightNo, 1.0);
+  run.fightX = roadX(run.dist) + run.x;
+  run.fightRoadX = roadX(run.encounterDist);
+  if (isBossFight(run.fightNo)) { banner('⚔️ BOSS: Ogre Warlord!', 1.6); AudioFX.boss(); }
+  else banner('Fight ' + run.fightNo, 0.85);
   updateHud();
 }
 
 function livingMonsters() { return run.monsters.filter(m => m.alive); }
-function monsterPos(m) { const base = mode === 'fight' || mode === 'cards' || mode === 'pick' || mode === 'class' || mode === 'form' ? run.fightFront : run.z - (run.encounterDist - run.dist); return [m.ox + (run.fightX || 0), base - 4.3 + m.oz]; }
+function monsterPos(m) {
+  const inFightView = mode !== 'run' && mode !== 'menu';
+  const base = inFightView ? run.fightFront : run.z - (run.encounterDist - run.dist);
+  const rx = inFightView ? (run.fightRoadX ?? roadX(run.encounterDist)) : roadX(run.encounterDist);
+  return [m.ox + rx, base - 4.3 + m.oz];
+}
 
 function showEvents(events) {
+  const sp = run ? run.speed : 1;
   for (const e of events) {
     if (e.type === 'hit') {
-      const src = memberById(e.src); if (src) src.lunge = 1;
+      const src = memberById(e.src);
+      if (src) {
+        src.lunge = 1;
+        const cr = crewRigs.get(src.id)?.rig;
+        if (cr) cr.triggerAttack(sp);
+      }
+      const mr = monsterRigs.get(e.target)?.rig;
+      if (mr) {
+        if (!e.target.alive) mr.triggerDeath();
+        else mr.triggerHit(sp);
+      }
       const [x, z] = monsterPos(e.target);
       floatText('-' + Math.max(1, Math.round(e.dmg)), x, e.target.kind === 'boss' ? 4.2 : e.target.kind === 'troll' ? 2.8 : 1.9, z, 'dmg-enemy');
     } else if (e.type === 'hurt') {
-      if (e.src) e.src.lunge = 1;
+      if (e.src) {
+        e.src.lunge = 1;
+        const mr = monsterRigs.get(e.src)?.rig;
+        if (mr) mr.triggerAttack(sp);
+      }
       const c = e.target;
+      const cr = crewRigs.get(c.id)?.rig;
+      if (cr) {
+        if (e.died) cr.triggerDeath();
+        else cr.triggerHit(sp);
+      }
       if (e.dmg >= 0.5) floatText('-' + Math.max(1, Math.round(e.dmg)), c.x, 2.1, c.z, 'dmg-crew');
       if (e.died) floatText('✖', c.x, 2.6, c.z, 'dmg-crew');
     } else if (e.type === 'absorb') {
       const c = e.target;
       floatText('✨' + Math.round(e.amt), c.x + 0.3, 2.5, c.z, 'buff');
     } else if (e.type === 'heal') {
-      const src = memberById(e.src); if (src) src.lunge = 1;
+      const src = memberById(e.src);
+      if (src) {
+        src.lunge = 1;
+        const cr = crewRigs.get(src.id)?.rig;
+        if (cr) cr.triggerAttack(sp);
+      }
       const c = e.target;
       if (e.amt >= 0.5) floatText('+' + Math.max(1, Math.round(e.amt)), c.x, 2.2, c.z, 'heal');
     } else if (e.type === 'enrage') {
-      banner('😡 The Warlord is ENRAGED!', 1.8);
+      const boss = run.monsters.find(m => m.kind === 'boss');
+      const mr = boss ? monsterRigs.get(boss)?.rig : null;
+      if (mr) mr.enraged = true;
+      banner('😡 The Warlord is ENRAGED!', 1.5);
       AudioFX.boss();
     } else if (e.type === 'idle') {
       const src = memberById(e.src);
@@ -473,17 +488,16 @@ function winFight() {
     if (run.fightNo === 10) save.ach.boss1 = true;
     if (run.fightNo === 20) save.ach.boss2 = true;
   }
-  if (run.fightNo >= 8 && !save.ach.fight8) { save.ach.fight8 = true; banner('🙏 Achievement: Monk class can be unlocked!', 2.2); }
+  if (run.fightNo >= 8 && !save.ach.fight8) { save.ach.fight8 = true; banner('🙏 Achievement: Monk class can be unlocked!', 1.8); }
   persist();
   run.shield = 0;
   AudioFX.win();
-  // shared XP
   const kills = run.monsters.length;
   const ev = D.grantXp(run.team, 6 + kills * 1.5 + (boss ? 12 : 0), run.bonus);
   const ups = [...new Set(ev.filter(e => e.type === 'level').map(e => e.id))];
-  if (ups.length) setTimeout(() => { if (run) for (const id of ups) { const m = memberById(id); if (m) floatText('Lv ' + m.level + '!', m.x, 2.4, m.z, 'buff'); } }, 200);
+  if (ups.length) setTimeout(() => { if (run) for (const id of ups) { const m = memberById(id); if (m) floatText('Lv ' + m.level + '!', m.x, 2.4, m.z, 'buff'); } }, 120);
   for (const m of run.team) {
-    if (m.pendingAdvance) { const to = D.advance(m, run.bonus); if (to) { banner(D.CLASSES[to].ico + ' A hero rises: ' + D.CLASSES[to].name + '!', 2.2); } }
+    if (m.pendingAdvance) { const to = D.advance(m, run.bonus); if (to) { banner(D.CLASSES[to].ico + ' A hero rises: ' + D.CLASSES[to].name + '!', 1.8); } }
     if (m.alive && m.skills.includes('secondwind')) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.2);
   }
   showCards(boss);
@@ -529,7 +543,7 @@ function pickCard(i, el) {
     AudioFX.card();
     layoutCrew(); updateHud();
     if (m && m.pendingClass) run.queue.push(m.id);
-    if (run.picksLeft <= 0) setTimeout(afterCards, 350);
+    if (run.picksLeft <= 0) setTimeout(afterCards, 140);
     return;
   }
   run.pendingCard = c; run.pendingIdx = i;
@@ -592,36 +606,35 @@ function applyPending(m) {
 
 function afterCards() {
   hideAllScreens();
-  // level-up class choices first
   for (const m of run.team) if (m.pendingClass && !run.queue.includes(m.id)) run.queue.push(m.id);
   processQueue();
 }
 
 function processQueue() {
   while (run.queue.length) {
-    const m = memberById(run.queue[0]);
-    run.queue.shift();
+    const id = run.queue.shift();
+    const m = memberById(id);
     if (m && m.pendingClass) { showClassChoice(m); return; }
   }
-  if (run.team.length > 1) { openFormation('after'); return; }
   continueMarch();
 }
 
 function showClassChoice(m) {
   mode = 'class';
   hideAllScreens();
+  const avail = D.availableClasses(run.bonus);
   $('classTitle').textContent = 'Level ' + m.level + '! Choose a class';
-  $('classSub').textContent = 'For your ' + D.CLASSES[m.cls].name + ' (Lv ' + m.level + ')';
+  $('classSub').textContent = 'Your Peasant is ready to specialise.';
   const list = $('classList');
   list.innerHTML = '';
-  const avail = D.availableClasses(run.bonus);
   for (const cls of D.BASE_CLASSES) {
+    const c = D.CLASSES[cls];
+    const ok = avail.includes(cls);
     const b = document.createElement('button');
     b.className = 'class-opt';
     b.dataset.cls = cls;
-    const locked = !avail.includes(cls);
-    b.disabled = locked;
-    b.innerHTML = `<div class="ci">${locked ? '🔒' : D.CLASSES[cls].ico}</div><div class="cn">${D.CLASSES[cls].name}</div><div class="cd">${locked ? 'Unlock in the Skill Tree' : D.CLASS_DESC[cls]}</div>`;
+    b.disabled = !ok;
+    b.innerHTML = `<div class="ci">${c.ico}</div><div class="cn">${c.name}</div><div class="cd">${ok ? D.CLASS_DESC[cls] : 'Unlock in the Skill Tree'}</div>`;
     b.addEventListener('click', () => chooseClass(m, cls));
     list.appendChild(b);
   }
@@ -631,10 +644,11 @@ function showClassChoice(m) {
 function chooseClass(m, cls) {
   if (mode !== 'class' || !D.availableClasses(run.bonus).includes(cls)) return;
   D.promote(m, cls, run.bonus);
-  if (m.pendingAdvance) { const to = D.advance(m, run.bonus); if (to) banner(D.CLASSES[to].ico + ' ' + D.CLASSES[to].name + '!', 1.8); }
+  if (m.pendingAdvance) { const to = D.advance(m, run.bonus); if (to) banner(D.CLASSES[to].ico + ' ' + D.CLASSES[to].name + '!', 1.5); }
   AudioFX.win();
-  banner(D.CLASSES[cls].ico + ' ' + D.CLASSES[cls].name + '!', 1.6);
+  banner(D.CLASSES[cls].ico + ' ' + D.CLASSES[cls].name + '!', 1.3);
   hide('screen-class');
+  if (classStartMode) { classStartMode = false; processQueueStart(); return; }
   processQueue();
 }
 
@@ -643,87 +657,99 @@ function continueMarch() {
   const boss = isBossFight(run.fightNo);
   run.fightNo++;
   run.monsters = [];
-  run.nextFightDist = run.dist + 78 + Math.min(24, run.fightNo);
-  run.nextStallDist = run.dist + 14;
+  clearMonsterRigs();
+  // ~halved road length between fights (was 78 + min(24, fightNo) in v0.2)
+  run.nextFightDist = run.dist + 40 + Math.min(12, Math.floor(run.fightNo * 0.5));
+  run.nextStallDist = run.dist + 10;
   mode = 'run';
   if (boss) {
     const idx = actOf(run.fightNo);
     applyBiome(idx);
-    banner('🌲 Entering: ' + biomeFor(idx).name, 2.2);
+    banner('🌲 Entering: ' + biomeFor(idx).name, 1.8);
   }
   spawnAhead();
+  prepareEncounter();
   layoutCrew();
   updateHud();
 }
 
 // ---------------- Formation ----------------
 let formSel = -1;
-function openFormation(from) {
-  if (!run || mode === 'end' || mode === 'fight' || mode === 'menu') return;
+function openFormation(from = 'run') {
+  if (!run) return;
   run.formReturn = from;
-  formSel = -1;
   mode = 'form';
+  formSel = -1;
   hideAllScreens();
   renderFormation();
   show('screen-form');
 }
+
 function renderFormation() {
   const g = $('formGrid');
   g.innerHTML = '';
-  const rows = [['Front', [0, 1, 2]], ['Back', [3, 4]]];
-  for (const [label, slots] of rows) {
-    const row = document.createElement('div');
-    row.className = 'form-row';
+  const mkRow = (label, slots) => {
+    const row = document.createElement('div'); row.className = 'form-row';
     row.innerHTML = `<div class="rl">${label}</div>`;
     for (const s of slots) {
       const m = run.team.find(x => x.slot === s);
       const b = document.createElement('button');
       b.className = 'slot' + (m ? ' filled' : '') + (formSel === s ? ' sel' : '') + (m && !m.alive ? ' down' : '');
       b.dataset.slot = s;
-      b.innerHTML = m ? `<div class="si">${D.CLASSES[m.cls].ico}</div><div class="sn">${D.CLASSES[m.cls].name}</div><div class="sl">Lv ${m.level} · ${Math.ceil(m.hp)}hp</div>` : '<div class="sl">empty</div>';
+      b.innerHTML = m
+        ? `<div class="si">${D.CLASSES[m.cls].ico}</div><div class="sn">${D.CLASSES[m.cls].name}</div><div class="sl">Lv ${m.level} · ${Math.ceil(m.hp)}/${m.maxHp}</div>`
+        : '<div class="sl">Empty</div>';
       b.addEventListener('click', () => tapSlot(s));
       row.appendChild(b);
     }
     g.appendChild(row);
-  }
+  };
+  mkRow('Front', D.FRONT_SLOTS);
+  mkRow('Back', D.BACK_SLOTS);
 }
+
 function tapSlot(s) {
-  if (formSel < 0) { formSel = s; renderFormation(); return; }
+  if (formSel < 0) {
+    if (run.team.some(x => x.slot === s)) { formSel = s; renderFormation(); }
+    return;
+  }
   if (formSel === s) { formSel = -1; renderFormation(); return; }
-  const a = run.team.find(x => x.slot === formSel);
-  const b = run.team.find(x => x.slot === s);
-  if (a) a.slot = s;
-  if (b) b.slot = formSel;
+  D.swapSlots(run.team, formSel, s);
   formSel = -1;
   layoutCrew();
-  AudioFX.card();
   renderFormation();
 }
+
 function closeFormation() {
   hide('screen-form');
-  if (run.formReturn === 'after') continueMarch();
-  else mode = 'run';
+  mode = run.formReturn || 'run';
+  updateHud();
 }
 
 // ---------------- Stalls ----------------
 function applyStall(s) {
-  s.taken = true;
-  run.stats.stalls++;
-  const p = run.bonus.stall;
-  const z = run.z - (s.dist - run.dist);
+  s.taken = true; run.stats.stalls++;
+  const mult = run.bonus.stall;
+  const cx = roadX(run.dist) + run.x;
   if (s.kind === 'smith') {
-    run.atkBuff += 0.08 * p;
-    floatText('⚒️ Attack +' + Math.round(8 * p) + '%', s.x, 3.2, z, 'buff');
+    const inc = +(0.1 * mult).toFixed(2);
+    run.atkBuff = +(run.atkBuff + inc).toFixed(2);
+    floatText('⚒ +' + Math.round(inc * 100) + '% ATK', cx, 2.5, run.z, 'buff');
   } else if (s.kind === 'healer') {
-    for (const c of run.team) if (c.alive) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.35 * p);
-    const fallen = run.team.filter(c => !c.alive);
-    let revived = 0;
-    if (fallen.length) { const c = fallen[0]; c.alive = true; c.hp = c.maxHp * 0.5; revived = 1; }
-    floatText('✚ Healed' + (revived ? ' +1 revived' : ''), s.x, 3.2, z, 'buff');
+    for (const c of run.team) {
+      if (c.alive) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.45 * mult);
+      else {
+        c.alive = true; c.hp = Math.round(c.maxHp * 0.4);
+        // Revive rig cleanly
+        const entry = crewRigs.get(c.id);
+        if (entry) { scene.remove(entry.rig.root); entry.rig.dispose(); crewRigs.delete(c.id); }
+      }
+    }
+    floatText('✚ Warband healed!', cx, 2.5, run.z, 'buff');
   } else {
-    const sum = run.team.filter(c => c.alive).reduce((a, c) => a + c.maxHp, 0);
-    run.shield += Math.round(sum * 0.15 * p);
-    floatText('✨ Shield ' + Math.round(run.shield), s.x, 3.2, z, 'buff');
+    const amt = Math.round(28 * mult);
+    run.shield += amt;
+    floatText('✨ +' + amt + ' Shield', cx, 2.5, run.z, 'buff');
   }
   AudioFX.stall();
   updateHud();
@@ -734,29 +760,29 @@ function finishRun() {
   const res = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses }, run.bonus.crowns);
   save.crowns += res.total;
   save.runs++;
-  const newBest = Math.floor(run.dist) > save.best;
-  save.best = Math.max(save.best, Math.floor(run.dist));
-  save.bestFight = Math.max(save.bestFight, run.fightsWon);
+  const newBest = Math.floor(run.dist) > (save.best || 0);
+  save.best = Math.max(save.best || 0, Math.floor(run.dist));
+  save.bestFight = Math.max(save.bestFight || 0, run.fightsWon);
   persist();
-  const lines = [
+  const rows = [
     ['Reached fight ' + run.fightNo + ' · ' + Math.floor(run.dist) + ' m', res.distance],
     ['Monsters slain ' + run.kills, res.kills],
     ['Fights won ' + run.fightsWon, res.fights],
     ['Bosses beaten ' + run.bosses, res.bosses],
   ];
-  if (run.bonus.crowns > 1) lines.push(['Crown bonus +' + Math.round((run.bonus.crowns - 1) * 100) + '%', res.bonus]);
+  if (run.bonus.crowns > 1) rows.push(['Crown bonus +' + Math.round((run.bonus.crowns - 1) * 100) + '%', res.bonus]);
   const tally = $('tally');
-  tally.innerHTML = lines.map((l, i) => `<div class="line" data-i="${i}"><span>${l[0]}</span><b>+${l[1]} 👑</b></div>`).join('') +
+  tally.innerHTML = rows.map((l, i) => `<div class="line" data-i="${i}"><span>${l[0]}</span><b>+${l[1]} 👑</b></div>`).join('') +
     `<div class="line total" data-i="t"><span>Total</span><b id="tallyTotal">0 👑</b></div>` +
     `<div class="line best" data-i="b">${newBest ? '🏆 New best distance!' : 'Best ' + save.best + ' m'} · Purse: ${save.crowns} 👑</div>`;
   hideAllScreens();
   show('screen-end');
   hide('hud');
   const els = [...tally.querySelectorAll('.line')];
-  els.forEach((el, i) => setTimeout(() => { el.classList.add('show'); AudioFX.coin(); }, 350 * (i + 1)));
+  els.forEach((el, i) => setTimeout(() => { el.classList.add('show'); AudioFX.coin(); }, 160 * (i + 1)));
   const totalEl = $('tallyTotal');
-  const start = performance.now() + 350 * (lines.length + 1);
-  const dur = 700;
+  const start = performance.now() + 160 * (rows.length + 1);
+  const dur = 420;
   function tick(now) {
     if (!totalEl.isConnected) return;
     const t = Math.max(0, Math.min(1, (now - start) / dur));
@@ -795,12 +821,13 @@ function refreshMenu() {
 
 function goMenu() {
   mode = 'menu'; paused = false; run = null;
-  hideAllScreens(); hide('hud'); $('roster').classList.add('hidden'); show('screen-menu');
+  clearCrewRigs();
+  clearMonsterRigs();
+  hide('hud'); hideAllScreens();
+  biomeIdx = 0; applyBiome(0);
+  camX = roadX(0);
   refreshMenu();
-  if (save.refundNotice) {
-    save.refundNotice = false; persist();
-    banner('👑 Skill tree rebuilt: ' + save.refunded + ' Crowns refunded', 4);
-  }
+  show('screen-menu');
 }
 
 function startRun() {
@@ -808,26 +835,95 @@ function startRun() {
   newRun();
   mode = 'run'; paused = false;
   show('hud');
-  banner('Drag to steer!', 1.8);
   updateHud();
-  // a starting peasant already at level 5 (from upgrades) picks a class straight away
-  if (run.queue.length) { hide('hud'); processQueueStart(); }
+  if (run.queue.length) processQueueStart();
 }
+
+let classStartMode = false;
 function processQueueStart() {
-  run.formReturn = 'start';
   while (run.queue.length) {
-    const m = memberById(run.queue[0]);
-    run.queue.shift();
-    if (m && m.pendingClass) { showClassChoiceStart(m); return; }
+    const id = run.queue.shift();
+    const m = memberById(id);
+    if (m && m.pendingClass) { classStartMode = true; showClassChoice(m); return; }
   }
-  show('hud');
   mode = 'run';
 }
-let classStartMode = false;
-function showClassChoiceStart(m) { classStartMode = true; showClassChoice(m); }
 
-// tree UI
+// ---------------- Skill Tree + Touch-Friendly Tooltip ----------------
 let treeReturn = 'menu';
+let selectedNodeId = null;
+
+function updateTreeTooltip(id) {
+  selectedNodeId = id;
+  const n = TREE.find(q => q.id === id);
+  const buyBtn = $('btnTipBuy');
+  if (!n) {
+    $('tipIcon').textContent = '📜';
+    $('tipName').textContent = 'Tap any upgrade';
+    $('tipLvl').textContent = '';
+    $('tipDesc').textContent = 'Tap or hold a node to see what it does, its current and next-level effect, and cost.';
+    $('tipEffect').textContent = '';
+    $('tipCost').textContent = '';
+    buyBtn.classList.add('hidden');
+    return;
+  }
+  const st = nodeState(save, n);
+  $('tipIcon').textContent = n.icon;
+  $('tipName').textContent = n.name;
+  $('tipLvl').textContent = n.max > 1 ? `Lv ${st.lvl}/${n.max}` : (st.lvl > 0 ? 'Owned' : 'Unowned');
+  $('tipDesc').textContent = n.desc;
+
+  // Current -> Next effect
+  let eff = '';
+  if (st.state === 'maxed') {
+    eff = 'Maxed: ' + D.nodeEffectText(n, st.lvl);
+  } else if (st.lvl > 0) {
+    eff = 'Current: ' + D.nodeEffectText(n, st.lvl) + '  →  Next: ' + D.nodeEffectText(n, st.lvl + 1);
+  } else {
+    eff = 'Next: ' + D.nodeEffectText(n, 1);
+  }
+  $('tipEffect').textContent = eff;
+
+  if (st.state === 'buyable') {
+    $('tipCost').textContent = 'Cost: 👑 ' + st.cost;
+    buyBtn.textContent = st.lvl > 0 ? 'Upgrade · 👑 ' + st.cost : 'Unlock · 👑 ' + st.cost;
+    buyBtn.disabled = false;
+    buyBtn.classList.remove('hidden');
+  } else if (st.state === 'poor') {
+    $('tipCost').textContent = 'Needs 👑 ' + st.cost + ' (have ' + save.crowns + ')';
+    buyBtn.textContent = '👑 ' + st.cost;
+    buyBtn.disabled = true;
+    buyBtn.classList.remove('hidden');
+  } else if (st.state === 'locked') {
+    const reqNames = n.req.map(r => TREE.find(q => q.id === r)?.name || r).join(', ');
+    $('tipCost').textContent = '🔒 Requires: ' + reqNames;
+    buyBtn.classList.add('hidden');
+  } else if (st.state === 'achievement') {
+    $('tipCost').textContent = '🔒 Achievement: ' + D.ACH_TEXT[n.achievement] + ' (then 👑 ' + st.cost + ')';
+    buyBtn.classList.add('hidden');
+  } else {
+    $('tipCost').textContent = '✓ Fully upgraded';
+    buyBtn.classList.add('hidden');
+  }
+}
+
+function buySelectedNode() {
+  if (!selectedNodeId) return false;
+  const n = TREE.find(q => q.id === selectedNodeId);
+  if (!n) return false;
+  const st = nodeState(save, n);
+  if (st.state !== 'buyable') return false;
+  const r = buyNode(save, selectedNodeId);
+  if (r.ok) {
+    persist();
+    AudioFX.buy();
+    renderTree();
+    updateTreeTooltip(selectedNodeId);
+    return true;
+  }
+  return false;
+}
+
 function renderTree() {
   $('treeCrowns').textContent = '👑 ' + save.crowns;
   const tree = $('tree');
@@ -854,6 +950,7 @@ function renderTree() {
     if (st.state === 'maxed') cls += ' maxed';
     else if (st.state === 'locked' || st.state === 'achievement') cls += ' locked';
     else if (st.state === 'buyable') cls += ' avail';
+    if (n.id === selectedNodeId) cls += ' selected';
     let label;
     if (st.state === 'maxed') label = n.max > 1 ? 'MAX' : 'Owned';
     else if (st.state === 'locked') label = '🔒 Locked';
@@ -863,35 +960,53 @@ function renderTree() {
     html += `<button class="${cls}" data-id="${n.id}" style="left:${p.x}%;top:${p.y}px"><div class="ni">${n.icon}</div><div class="nn">${n.name}</div>${lvl}<div class="nc">${label}</div></button>`;
   }
   tree.innerHTML = html;
-  tree.querySelectorAll('.node').forEach(btn => btn.addEventListener('click', () => onNode(btn.dataset.id)));
+  tree.querySelectorAll('.node').forEach(btn => {
+    const id = btn.dataset.id;
+    let holdTimer = null;
+    let held = false;
+    btn.addEventListener('pointerdown', () => {
+      held = false;
+      holdTimer = setTimeout(() => {
+        held = true;
+        selectTreeNode(id);
+      }, 320);
+    });
+    const cancelHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
+    btn.addEventListener('pointerup', cancelHold);
+    btn.addEventListener('pointerleave', cancelHold);
+    btn.addEventListener('pointercancel', cancelHold);
+    btn.addEventListener('click', () => {
+      cancelHold();
+      if (held) { held = false; return; }
+      if (selectedNodeId === id) {
+        // Second tap on an already-selected buyable node upgrades it; otherwise refreshes tooltip
+        if (!buySelectedNode()) selectTreeNode(id);
+      } else {
+        selectTreeNode(id);
+      }
+    });
+  });
 }
 
-function onNode(id) {
-  const n = TREE.find(q => q.id === id);
-  const st = nodeState(save, n);
-  let msg = n.desc;
-  if (st.state === 'buyable') {
-    const r = buyNode(save, id);
-    if (r.ok) { persist(); AudioFX.buy(); msg = n.name + ' upgraded! ' + n.desc; }
-  } else if (st.state === 'poor') msg = n.name + ': needs ' + st.cost + ' 👑. ' + n.desc;
-  else if (st.state === 'locked') msg = n.name + ' is locked: unlock the node before it first.';
-  else if (st.state === 'achievement') msg = n.name + ': ' + D.ACH_TEXT[n.achievement] + ' to unlock, then buy it.';
-  else if (st.state === 'maxed') msg = n.name + ' is fully upgraded. ' + n.desc;
-  $('treeMsg').textContent = msg;
+function selectTreeNode(id) {
+  selectedNodeId = id;
   renderTree();
+  updateTreeTooltip(id);
 }
 
 function openTree(from) {
   treeReturn = from;
   hideAllScreens();
+  selectedNodeId = selectedNodeId || 'root';
   renderTree();
-  $('treeMsg').textContent = 'Tap a node to buy it.';
+  updateTreeTooltip(selectedNodeId);
   show('screen-tree');
 }
 
 // buttons
 $('btnPlay').addEventListener('click', () => { AudioFX.unlock(); startRun(); });
 $('btnTree').addEventListener('click', () => openTree('menu'));
+$('btnTipBuy').addEventListener('click', () => buySelectedNode());
 $('btnTreeBack').addEventListener('click', () => {
   hide('screen-tree');
   if (treeReturn === 'end') show('screen-end'); else { show('screen-menu'); refreshMenu(); }
@@ -908,30 +1023,31 @@ $('btnForm').addEventListener('click', () => { if (mode === 'run') openFormation
 $('btnFormDone').addEventListener('click', () => closeFormation());
 $('btnFormAuto').addEventListener('click', () => { D.autoFormation(run.team); layoutCrew(); formSel = -1; renderFormation(); });
 $('btnPickBack').addEventListener('click', () => { if (mode !== 'pick') return; run.pendingCard = null; mode = 'cards'; hide('screen-pick'); show('screen-cards'); });
+
+let howReturn = 'menu';
+$('btnHow').addEventListener('click', () => { howReturn = 'menu'; hideAllScreens(); show('screen-how'); });
+$('btnHow2').addEventListener('click', () => { howReturn = 'pause'; hide('screen-pause'); show('screen-how'); });
+$('btnHowBack').addEventListener('click', () => { hide('screen-how'); show(howReturn === 'pause' ? 'screen-pause' : 'screen-menu'); });
+$('btnCredits').addEventListener('click', () => { hideAllScreens(); show('screen-credits'); });
+$('btnCreditsBack').addEventListener('click', () => { hide('screen-credits'); show('screen-menu'); });
+
 function toggleMute() { save.muted = !save.muted; persist(); refreshMenu(); }
 $('btnMute').addEventListener('click', toggleMute);
 $('btnPauseMute').addEventListener('click', toggleMute);
-let howReturn = 'menu';
-$('btnHow').addEventListener('click', () => { howReturn = 'menu'; hide('screen-menu'); show('screen-how'); });
-$('btnHow2').addEventListener('click', () => { howReturn = 'pause'; hide('screen-pause'); show('screen-how'); });
-$('btnHowBack').addEventListener('click', () => { hide('screen-how'); show(howReturn === 'pause' ? 'screen-pause' : 'screen-menu'); });
-$('btnCredits').addEventListener('click', () => { hide('screen-menu'); show('screen-credits'); });
-$('btnCreditsBack').addEventListener('click', () => { hide('screen-credits'); show('screen-menu'); });
 
-// fullscreen
-const fsBtns = [$('btnFs'), $('btnPauseFs')];
-const fsSupported = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
-if (!fsSupported) fsBtns.forEach(b => b.classList.add('hidden'));
+const canFs = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+if (!canFs) document.querySelectorAll('.fs-btn').forEach(b => b.classList.add('hidden'));
 function toggleFs() {
   const d = document;
-  if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-  else { const el = d.documentElement; const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (p && p.catch) p.catch(() => {}); }
+  if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen)?.call(d);
+  else (d.documentElement.requestFullscreen || d.documentElement.webkitRequestFullscreen)?.call(d.documentElement);
 }
-fsBtns.forEach(b => b.addEventListener('click', toggleFs));
+$('btnFs').addEventListener('click', toggleFs);
+$('btnPauseFs').addEventListener('click', toggleFs);
 
 function checkRotate() {
-  const land = window.innerWidth > window.innerHeight && window.innerHeight < 500;
-  $('rotate').classList.toggle('hidden', !land);
+  const rot = window.innerWidth > window.innerHeight && window.innerHeight < 460 && 'ontouchstart' in window;
+  $('rotate').classList.toggle('hidden', !rot);
 }
 window.addEventListener('resize', checkRotate);
 checkRotate();
@@ -945,10 +1061,10 @@ function updateRun(dt) {
   const prevDist = run.dist;
   run.z -= dz; run.dist += dz;
   for (const s of run.stalls) {
-    if (!s.taken && s.dist >= prevDist - 0.6 && s.dist <= run.dist + 0.6 && Math.abs(run.x - s.x) < 1.8) applyStall(s);
+    if (!s.taken && s.dist >= prevDist - 0.6 && s.dist <= run.dist + 0.6 && Math.abs(run.x - s.x) < 1.85) applyStall(s);
   }
-  if (run.dist > run.nextStallDist - 230) spawnAhead();
-  if (!run.monsters.length && run.nextFightDist - run.dist < 120) prepareEncounter();
+  if (run.dist > run.nextStallDist - 150) spawnAhead();
+  if (!run.monsters.length) prepareEncounter();
   if (run.dist >= run.nextFightDist) startFight();
   updateHud();
 }
@@ -959,7 +1075,7 @@ function updateFight(dt) {
   run.fightTime += dt;
   run.phaseT += fdt;
   if (run.phase === 'intro') {
-    if (run.phaseT >= 0.7) { run.phase = 'crew'; run.phaseT = 0; }
+    if (run.phaseT >= INTRO_TIME) { run.phase = 'crew'; run.phaseT = 0; }
     return;
   }
   if (run.phaseT >= TURN_TIME) {
@@ -970,67 +1086,83 @@ function updateFight(dt) {
 }
 
 // ---------------- Draw ----------------
-const TINT_HIT = [1.8, 0.6, 0.6];
-const GEAR_TINT = [[1.0, 0.8, 0.5], [1.0, 1.0, 1.0], [1.3, 1.05, 0.35]];
 function drawUnits(t, dt) {
-  for (const k in pools) pools[k].begin();
   shadows.begin();
+  for (const k in stallPools) stallPools[k].begin();
+
   if (run) {
     const moving = mode === 'run';
+    const sp = mode === 'fight' ? run.speed : 1;
+    const roadCenter = roadX(run.dist);
+
     for (const c of run.team) {
-      if (!c.alive) continue;
-      const tx = run.x + c.ox, tz = run.z + c.oz;
-      const kk = 1 - Math.exp(-dt * 10);
-      c.x += (tx - c.x) * kk; c.z += (tz - c.z) * kk;
-      c.lunge = Math.max(0, c.lunge - dt * 2.2 * (mode === 'fight' ? run.speed : 1));
-      c.hit = Math.max(0, c.hit - dt * 4);
-      const bob = Math.sin(t * (moving ? 11 : 4) + c.bob) * (moving ? 0.07 : 0.025);
-      const lz = -Math.sin(c.lunge * Math.PI) * 0.9;
-      const pool = pools[c.cls] || pools.peasant;
-      pool.push(c.x, bob, c.z + lz, 0, 1, 1, 1, c.hit > 0.3 ? TINT_HIT : null);
-      shadows.push(c.x, 0.015, c.z + lz, 0, 1.15, 1, 1.15);
-      // visible gear
-      const g = c.gear;
-      if (g.sword && c.cls !== 'knight' && c.cls !== 'paladin' && c.cls !== 'warlord') pools.gSword.push(c.x + 0.42, bob + 0.66, c.z + lz - 0.2, 0, 1, 1, 1, GEAR_TINT[g.sword.q]);
-      if (g.shield && c.cls !== 'knight' && c.cls !== 'paladin') pools.gShield.push(c.x - 0.4, bob + 0.6, c.z + lz - 0.2, 0, 1, 1, 1, GEAR_TINT[g.shield.q]);
-      if (g.helmet && c.cls === 'peasant') pools.gHelmet.push(c.x, bob + 1.12, c.z + lz, 0, 1, 1, 1, GEAR_TINT[g.helmet.q]);
-      else if (g.helmet) pools.gHelmet.push(c.x, bob + 1.2, c.z + lz, 0, 1.05, 1.05, 1.05, GEAR_TINT[g.helmet.q]);
+      const rig = getCrewRig(c);
+      if (!c.alive) {
+        if (!rig.dead) rig.triggerDeath();
+        rig.update(dt, sp, t);
+        rig.root.visible = rig.deathTimer < 1.1;
+        continue;
+      }
+      rig.root.visible = true;
+      const tx = roadCenter + run.x + c.ox;
+      const tz = run.z + c.oz;
+      const kk = 1 - Math.exp(-dt * 12);
+      c.x += (tx - c.x) * kk;
+      c.z += (tz - c.z) * kk;
+      c.lunge = Math.max(0, c.lunge - dt * 4.5 * sp);
+      const lz = -Math.sin(c.lunge * Math.PI) * 0.65;
+
+      rig.setState(moving ? 'walk' : 'idle');
+      rig.syncGear(c.gear);
+      rig.update(dt, sp, t);
+      rig.root.position.set(c.x, 0, c.z + lz);
+      // KayKit models face +Z locally; rotate PI to march toward -Z
+      rig.root.rotation.y = Math.PI;
+      shadows.push(c.x, 0.02, c.z + lz, 0, 1.1, 1, 1.1);
     }
-    for (const k in stallPools) stallPools[k].begin();
+
     for (const s of run.stalls) {
       const z = run.z - (s.dist - run.dist);
-      if (z > run.z + 20 || z < run.z - 170) continue;
+      if (z > run.z + 20 || z < run.z - 150) continue;
       const sc = s.taken ? 0.85 : 1;
-      stallPools[s.kind].push(s.x + Math.sign(s.x) * 0.6, 0, z, 0, sc, sc, sc, s.taken ? [0.6, 0.6, 0.6] : null);
+      const sx = roadX(s.dist) + s.x + Math.sign(s.x) * 0.6;
+      stallPools[s.kind].push(sx, 0, z, 0, sc, sc, sc, s.taken ? [0.6, 0.6, 0.6] : null);
     }
-    for (const k in stallPools) stallPools[k].end();
+
     const inFightView = mode !== 'run' && mode !== 'menu';
     const base = inFightView ? run.fightFront : run.z - (run.encounterDist - run.dist);
+    const campRoadX = inFightView ? (run.fightRoadX ?? roadX(run.encounterDist)) : roadX(run.encounterDist);
+
     for (const m of run.monsters) {
-      if (!m.alive) continue;
-      m.lunge = Math.max(0, (m.lunge || 0) - dt * 2.2 * run.speed);
-      m.hit = Math.max(0, (m.hit || 0) - dt * 4);
-      const bob = Math.sin(t * 5 + m.anim) * 0.04;
-      const lz = Math.sin((m.lunge || 0) * Math.PI) * 0.9;
-      const key = m.kind === 'boss' ? 'boss' : m.kind + (m.armoured ? 'A' : '');
-      const mx = inFightView ? (run.fightX || 0) : run.x;
-      let tint = null;
-      if (m.hit > 0.3) tint = TINT_HIT;
-      else if (m.enraged) tint = [1.5, 0.7, 0.6];
-      pools[key].push(m.ox + mx, bob, base - 4.3 + m.oz + lz, Math.PI, 1, 1, 1, tint);
-      const sr = MONSTERS[m.kind].r * 2.2;
-      shadows.push(m.ox + mx, 0.015, base - 4.3 + m.oz + lz, 0, sr, 1, sr);
+      const rig = getMonsterRig(m);
+      if (!m.alive) {
+        if (!rig.dead) rig.triggerDeath();
+        rig.update(dt, sp, t);
+        rig.root.visible = rig.deathTimer < 0.9;
+        continue;
+      }
+      rig.root.visible = true;
+      m.lunge = Math.max(0, (m.lunge || 0) - dt * 4.5 * sp);
+      const lz = Math.sin((m.lunge || 0) * Math.PI) * 0.65;
+      rig.setState('idle');
+      rig.update(dt, sp, t);
+      const mx = m.ox + campRoadX;
+      const mz = base - 4.3 + m.oz + lz;
+      rig.root.position.set(mx, 0, mz);
+      // Monsters face +Z toward the approaching crew
+      rig.root.rotation.y = 0;
+      const sr = MONSTERS[m.kind].r * 2.1;
+      shadows.push(mx, 0.02, mz, 0, sr, 1, sr);
     }
   } else {
-    // menu backdrop: a small idle warband
-    const show = [['knight', -1.3, 0], ['peasant', 0, 0], ['berserker', 1.3, 0], ['spearman', -0.7, 1.4], ['monk', 0.7, 1.4]];
-    for (const [cls, x, z] of show) {
-      pools[cls].push(x, Math.sin(t * 3 + x) * 0.04, z - 2, 0, 1, 1, 1);
-      shadows.push(x, 0.015, z - 2, 0, 1.15, 1, 1.15);
+    ensureMenuRigs();
+    for (const r of menuRigs) {
+      r.update(dt, 1, t);
+      shadows.push(r.root.position.x, 0.02, r.root.position.z, 0, 1.1, 1, 1.1);
     }
-    for (const k in stallPools) { stallPools[k].begin(); stallPools[k].end(); }
   }
-  for (const k in pools) pools[k].end();
+
+  for (const k in stallPools) stallPools[k].end();
   shadows.end();
 }
 
@@ -1053,7 +1185,7 @@ function updateBars() {
     for (const c of run.team) {
       if (!c.alive) continue;
       const d = getBar(i++);
-      const [x, y] = project(c.x, 1.75, c.z);
+      const [x, y] = project(c.x, 2.05, c.z);
       d.style.display = '';
       d.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       d.className = 'ubar' + (c.slot >= 3 ? ' back' : '');
@@ -1065,11 +1197,11 @@ function updateBars() {
     }
     const inFightView = mode !== 'run';
     const base = inFightView ? run.fightFront : run.z - (run.encounterDist - run.dist);
+    const campRoadX = inFightView ? (run.fightRoadX ?? roadX(run.encounterDist)) : roadX(run.encounterDist);
     for (const m of run.monsters) {
       if (!m.alive) continue;
-      const mx = inFightView ? (run.fightX || 0) : run.x;
-      const h = m.kind === 'boss' ? 3.9 : m.kind === 'troll' ? 2.5 : 1.6;
-      const [x, y, pz] = project(m.ox + mx, h, base - 4.3 + m.oz);
+      const h = m.kind === 'boss' ? 4.2 : m.kind === 'troll' ? 2.6 : 1.9;
+      const [x, y, pz] = project(m.ox + campRoadX, h, base - 4.3 + m.oz);
       if (pz > 1) continue;
       const d = getBar(i++);
       d.style.display = '';
@@ -1084,7 +1216,6 @@ function updateBars() {
   updateRoster(visible);
 }
 
-// Bottom roster: level, HP and XP for every member, always readable even when bars overlap
 let rosterSig = '';
 function updateRoster(visible) {
   const el = $('roster');
@@ -1100,47 +1231,49 @@ function updateRoster(visible) {
   }).join('');
 }
 
-function updateCamera() {
+function updateCamera(dt) {
   const cz = run ? run.z : 0;
-  camera.position.set(0, 11.5, cz + 13.5);
-  camera.lookAt(0, 0.5, cz - 7);
+  const cd = run ? run.dist : 0;
+  const targetX = roadX(cd + 3);
+  const k = 1 - Math.exp(-Math.min(0.05, dt || 0.016) * 6);
+  camX += (targetX - camX) * k;
+  const lookX = camX + (roadX(cd + 18) - camX) * 0.35;
+  camera.position.set(camX, 11.2, cz + 13.0);
+  camera.lookAt(lookX, 0.8, cz - 8);
 }
 
 // ---------------- Loop ----------------
 let last = performance.now();
 let elapsed = 0;
-let hudTick = 0;
 const perf = { frames: 0, time: 0, fps: 0, worst: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = (now - last) / 1000; last = now;
-  if (dt > 0.1) dt = 0.1;
-  dt *= simScale;
+  const raw = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  perf.frames++; perf.time += raw; if (raw > perf.worst) perf.worst = raw;
+  if (perf.time >= 1) { perf.fps = Math.round(perf.frames / perf.time); perf.frames = 0; perf.time = 0; }
+  const dt = paused ? 0 : raw * simScale;
   elapsed += dt;
-  perf.frames++; perf.time += dt; if (dt > perf.worst) perf.worst = dt;
-  if (perf.time >= 1) { perf.fps = perf.frames / perf.time; perf.frames = 0; perf.time = 0; perf.worst = 0; }
+  if (bannerTimer > 0) { bannerTimer -= raw; if (bannerTimer <= 0) $('banner').classList.remove('show'); }
   if (!paused && run) {
     if (mode === 'run') updateRun(dt);
     else if (mode === 'fight') updateFight(dt);
   }
-  if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('banner').classList.remove('show'); }
+  world.update(elapsed, dt, run, biomeIdx);
   drawUnits(elapsed, dt);
-  updateScenery();
-  updateCamera();
-  updateFloats(dt);
+  updateCamera(dt);
+  updateFloats(raw);
   updateBars();
-  hudTick += dt;
-  if (hudTick > 0.25 && run && mode !== 'end') { hudTick = 0; updateHud(); }
   renderer.render(scene, camera);
 }
 
 // ---------------- Service worker & updates ----------------
-if ('serviceWorker' in navigator && !TEST) {
+if ('serviceWorker' in navigator && !location.search.includes('nosw')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').then((reg) => {
-      const prompt = (worker) => {
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      const prompt = (w) => {
         $('updateToast').classList.remove('hidden');
-        $('btnUpdate').onclick = () => { worker.postMessage({ type: 'SKIP_WAITING' }); };
+        $('btnUpdate').onclick = () => { w.postMessage({ type: 'SKIP_WAITING' }); };
       };
       if (reg.waiting && navigator.serviceWorker.controller) prompt(reg.waiting);
       reg.addEventListener('updatefound', () => {
@@ -1162,6 +1295,8 @@ window.__cc = {
   get run() { return run; },
   get save() { return save; },
   perf,
+  modelsReady: isModelsReady,
+  roadX,
   camera: () => camera.position.toArray(),
   startRun, goMenu,
   crewAlive,
@@ -1174,16 +1309,19 @@ window.__cc = {
   openFormation: () => openFormation('run'),
   tapSlot,
   closeFormation,
+  selectTreeNode,
+  buySelectedNode,
   setSimScale: (n) => { simScale = n; },
-  jumpToFight: (n) => { if (!run) return; run.fightNo = n; run.nextFightDist = run.dist + 6; run.monsters = []; },
+  jumpToFight: (n) => { if (!run) return; run.fightNo = n; run.nextFightDist = run.dist + 6; run.monsters = []; prepareEncounter(); },
   setTargetX: (x) => { if (run) run.targetX = x; },
   addXp: (n) => { if (run) { D.grantXp(run.team, n, run.bonus); } },
   D,
   renderer,
   scene,
+  crewRigs,
+  monsterRigs,
 };
 
-// persist migrated save right away
 persist();
 goMenu();
 requestAnimationFrame(frame);
