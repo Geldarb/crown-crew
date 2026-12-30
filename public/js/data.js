@@ -1,9 +1,11 @@
-// Crown Crew v0.5: data, saving/migration, 6 class trees (lvl 5/10/15), relics,
+// Crown Crew v0.6: data, saving/migration, 6 class trees (lvl 5/10/15), relics,
 // market stalls (pick 2 of 4), reserve bench, and pure battle engine (no DOM, no Three.js).
 
-export const VERSION = 'v0.5';
+export const VERSION = 'v0.6';
 export const SAVE_KEY = 'crowncrew.save.v1';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
+export const SKILL_MAX = 100;
+export const SKILL_GAIN = 25;
 export const MAX_TEAM = 5;
 export const FRONT_SLOTS = [0, 1, 2];
 export const BACK_SLOTS = [3, 4];
@@ -70,6 +72,66 @@ export const CLASSES = {
 };
 
 export const BASE_CLASSES = ['knight', 'spearman', 'monk', 'berserker', 'ranger', 'mage'];
+
+export function classPlural(cls) {
+  if (cls === 'spearman') return 'Spearmen';
+  return (CLASSES[cls]?.name || cls) + 's';
+}
+
+// ---------- Unique Auto-Firing Unit Skills (all 43 classes, ~every 4 turns) ----------
+export const CLASS_SKILLS = {
+  peasant:      { name: 'Pitchfork Flurry', ico: '🌾', kind: 'multi',    hits: 2, mul: 0.78, desc: 'Strikes a front foe twice for 78% dmg each.' },
+  // Knight tree
+  knight:       { name: 'Shield Bash',      ico: '🛡️', kind: 'stunHit',  mul: 1.35, stuns: 1, desc: 'Heavy bash (135% dmg) that stuns the target.' },
+  paladin:      { name: 'Consecrate',       ico: '✨', kind: 'hitHeal',  mul: 1.40, healPct: 0.16, healCount: 2, desc: 'Holy strike (140%) & heals 2 hurt allies for 16% HP.' },
+  guardian:     { name: 'Shield Wall',      ico: '🏰', kind: 'shieldStun', shield: 28, stuns: 1, mul: 0.85, desc: '+28 team shield & stuns a front enemy.' },
+  templar:      { name: 'Holy Smite',       ico: '☀️', kind: 'hitHeal',  mul: 1.60, healPct: 0.15, healCount: 5, desc: 'Radiant blow (160%) & heals the whole team 15% HP.' },
+  crusader:     { name: 'Judgement',        ico: '⚔️', kind: 'cleave',   targets: 2, mul: 1.45, desc: 'Blasts 2 enemies with 145% holy damage.' },
+  bulwark:      { name: 'Iron Bastion',     ico: '🧱', kind: 'shieldHeal', shield: 45, healPct: 0.18, desc: '+45 team shield & mends self for 18% HP.' },
+  warden:       { name: 'Vengeful Aegis',   ico: '🛡️', kind: 'shieldAoe', shield: 32, targets: 3, mul: 0.90, desc: '+32 team shield & strikes 3 foes for 90% dmg.' },
+  // Spearman tree
+  spearman:     { name: 'Impale',           ico: '🔱', kind: 'single',   mul: 1.65, desc: 'Piercing thrust for 165% damage.' },
+  halberdier:   { name: 'Crescent Sweep',   ico: '⚜️', kind: 'cleave',   targets: 3, mul: 0.95, desc: 'Sweeps 3 enemies for 95% damage each.' },
+  lancer:       { name: 'Full Charge',      ico: '🏇', kind: 'single',   mul: 2.10, desc: 'Devastating 210% lance charge.' },
+  pikeman:      { name: 'Phalanx Thrust',   ico: '📍', kind: 'pierceStun', targets: 2, mul: 1.45, desc: 'Pierces 2 foes (145%) & stuns the first.' },
+  glaivemaster: { name: 'Tempest Arc',      ico: '🌙', kind: 'aoe',      mul: 0.92, desc: 'Whirling arc hitting ALL enemies for 92% dmg.' },
+  dragoon:      { name: 'Dragon Dive',      ico: '🐉', kind: 'dive',     mul: 2.30, splash: 0.65, desc: 'Soaring 230% dive (+35% vs bosses) & 65% splash.' },
+  skirmisher:   { name: 'Flurry of Spears', ico: '⚡', kind: 'multi',    hits: 3, mul: 0.85, desc: '3 rapid thrusts for 85% damage each.' },
+  // Monk tree
+  monk:         { name: 'Prayer',           ico: '🙏', kind: 'teamHeal', healPct: 0.18, shield: 0, desc: 'Heals the entire team for 18% max HP.' },
+  abbot:        { name: 'Sanctuary',        ico: '📿', kind: 'teamHeal', healPct: 0.22, shield: 16, desc: 'Heals team 22% HP & grants +16 shield.' },
+  battlepriest: { name: 'Mending Smite',    ico: '🔨', kind: 'hitHeal',  mul: 1.45, healPct: 0.15, healCount: 5, desc: 'Strikes for 145% & heals team 15% HP.' },
+  saint:        { name: 'Divine Miracle',   ico: '🕊️', kind: 'teamHeal', healPct: 0.28, shield: 28, desc: 'Heals team 28% HP & grants +28 shield.' },
+  inquisitor:   { name: 'Sacred Purge',     ico: '🔥', kind: 'hitHeal',  mul: 1.70, healPct: 0.16, healCount: 5, desc: 'Heals team 16% HP & smites a foe (170%).' },
+  zealot:       { name: 'Crusade Hymn',     ico: '⚡', kind: 'cleaveHeal', targets: 2, mul: 1.20, healPct: 0.16, desc: 'Strikes 2 foes (120%) & heals team 16% HP.' },
+  hermit:       { name: 'Spirit Ward',      ico: '🌿', kind: 'teamHeal', healPct: 0.18, shield: 36, desc: '+36 team shield & heals team 18% HP.' },
+  // Berserker tree
+  berserker:    { name: 'Whirlwind',        ico: '🌪️', kind: 'aoe',      mul: 0.95, desc: 'Spins axe hitting ALL enemies for 95% dmg.' },
+  warlord:      { name: 'War Cry',          ico: '📯', kind: 'shieldAoe', shield: 14, targets: 3, mul: 1.15, desc: 'Hits 3 front foes (115%) & +14 team shield.' },
+  bloodrager:   { name: 'Blood Frenzy',     ico: '🩸', kind: 'lifesteal', targets: 1, mul: 1.85, ls: 0.35, desc: 'Furious 185% strike & heals self 35% of dmg.' },
+  warchief:     { name: 'Ragnarok Cleave',  ico: '👑', kind: 'aoeSelfHeal', mul: 1.20, healPct: 0.15, desc: 'Hits ALL enemies (120%) & heals self 15% HP.' },
+  reaver:       { name: 'Skullsplitter',    ico: '💀', kind: 'cleave',   targets: 3, mul: 1.38, desc: 'Massive 138% cleave across 3 front foes.' },
+  ravager:      { name: 'Savage Rampage',   ico: '🔥', kind: 'multi',    hits: 3, mul: 0.90, desc: '3 savage strikes (90% each, scales with missing HP).' },
+  wildheart:    { name: 'Primal Drain',     ico: '🐺', kind: 'lifesteal', targets: 2, mul: 1.35, ls: 0.50, desc: 'Strikes 2 foes (135%) & drains 50% as HP.' },
+  // Ranger tree
+  ranger:       { name: 'Volley',           ico: '🏹', kind: 'cleave',   targets: 3, mul: 0.85, proj: 'arrow', desc: 'Fires arrows at 3 enemies for 85% dmg each.' },
+  marksman:     { name: 'Piercing Shot',    ico: '🎯', kind: 'weakest',  mul: 1.95, proj: 'arrow', desc: 'High-crit 195% arrow at the weakest enemy.' },
+  hunter:       { name: 'Pack Call',        ico: '🐾', kind: 'markMulti', hits: 2, mul: 1.12, proj: 'arrow', desc: 'Marks target (+30% dmg) & fires 2 arrows (112%).' },
+  sniper:       { name: 'Headshot',         ico: '🦅', kind: 'weakest',  mul: 2.60, proj: 'arrow', desc: 'Lethal 260% critical shot at the weakest foe.' },
+  arbalest:     { name: 'Siege Bolt',       ico: '⚙️', kind: 'cleave',   targets: 3, mul: 1.25, proj: 'arrow', desc: 'Pierces 3 enemies in a line for 125% each.' },
+  beastmaster:  { name: 'Wolf Pack',        ico: '🐺', kind: 'cleave',   targets: 3, mul: 1.18, proj: 'arrow', desc: 'Summons wolves biting 3 foes for 118% each.' },
+  trapper:      { name: 'Snare Net',        ico: '🪤', kind: 'snareAoe', targets: 2, mul: 0.95, proj: 'arrow', desc: 'Snares 2 foes (skip turn) & deals 95% dmg.' },
+  // Mage tree
+  mage:         { name: 'Meteor',           ico: '☄️', kind: 'aoe',      mul: 0.95, proj: 'fire', desc: 'Calls down a meteor hitting ALL foes for 95%.' },
+  pyromancer:   { name: 'Firestorm',        ico: '🔥', kind: 'burnAoe',  mul: 1.08, burn: 0.30, proj: 'fire', desc: 'Blasts ALL enemies (108%) & ignites burns.' },
+  frostmage:    { name: 'Blizzard',         ico: '❄️', kind: 'freezeAoe', mul: 0.85, freezes: 2, proj: 'ice', desc: 'Chills ALL foes (85%) & freezes up to 2.' },
+  infernolord:  { name: 'Cataclysm',        ico: '🌋', kind: 'burnAoe',  mul: 1.35, burn: 0.40, proj: 'fire', desc: 'Massive 135% firestorm to ALL foes & heavy burn.' },
+  emberwitch:   { name: 'Cinder Plague',    ico: '🕯️', kind: 'burnCleave', targets: 3, mul: 1.05, burn: 0.45, proj: 'fire', desc: 'Strikes 3 foes (105%) with spreading burns.' },
+  glacierwarden:{ name: 'Permafrost',       ico: '🧊', kind: 'freezeShield', mul: 0.85, freezes: 1, shield: 30, proj: 'ice', desc: 'Hits ALL (85%), freezes 1, & +30 team shield.' },
+  stormcaller:  { name: 'Thunderstorm',     ico: '⚡', kind: 'cleave',   targets: 4, mul: 1.25, proj: 'bolt', desc: 'Chains lightning through 4 foes for 125% each.' },
+};
+for (const k of Object.keys(CLASSES)) CLASSES[k].skill = CLASS_SKILLS[k] || CLASS_SKILLS.peasant;
+
 export function classRoot(cls) { return CLASSES[cls]?.root || cls; }
 export function nextChoicesFor(m) {
   if (m.cls === 'peasant' && m.level >= 5) return BASE_CLASSES;
@@ -183,7 +245,7 @@ export function makeRelicChoices(state, rng) {
         stat: sp.stat,
         val,
         special: sp.special,
-        desc: `${CLASSES[cls].name}s +${Math.round(val * 100)}% ${sp.stat.toUpperCase()}. ${sp.specialText}`,
+        desc: `${classPlural(cls)} +${Math.round(val * 100)}% ${sp.stat.toUpperCase()}. ${sp.specialText}`,
       };
     } else {
       const stat = rng() < 0.5 ? 'hp' : 'atk';
@@ -198,7 +260,7 @@ export function makeRelicChoices(state, rng) {
         stat,
         val,
         special: null,
-        desc: `${CLASSES[cls].name}s +${Math.round(val * 100)}% ${stat.toUpperCase()} for this run.`,
+        desc: `${classPlural(cls)} +${Math.round(val * 100)}% ${stat.toUpperCase()} for this run.`,
       };
     }
     if (used.has(relic.id) && avail.length > 1) {
@@ -207,7 +269,7 @@ export function makeRelicChoices(state, rng) {
       relic.id = `${rarity}_${alt}_${relic.stat}`;
       relic.name = `${rar.name} ${RELIC_NAMES[alt][relic.stat]}`;
       relic.ico = RELIC_NAMES[alt].ico;
-      relic.desc = `${CLASSES[alt].name}s +${Math.round(relic.val * 100)}% ${relic.stat.toUpperCase()} for this run.`;
+      relic.desc = `${classPlural(alt)} +${Math.round(relic.val * 100)}% ${relic.stat.toUpperCase()} for this run.`;
     }
     used.add(relic.id);
     out.push(relic);
@@ -233,23 +295,28 @@ export function levelMul(level) { return 1 + 0.09 * (level - 1); }
 
 // ---------- Skill Tree (v0.5: adds Reserve Bench, Relic Hunter, Ranger, Mage) ----------
 export const TREE = [
-  { id: 'root',      name: 'Royal Charter',       icon: '📜', col: 1, row: 0, max: 1, base: 8,   req: [],            desc: 'Opens the royal coffers. Unlocks the first branches.' },
-  { id: 'str1',      name: 'Warband Strength',    icon: '⚔️', col: 0, row: 1, max: 5, base: 10,  req: ['root'],      stat: 'str',       per: 0.06, desc: '+6% damage for every member, per level.' },
-  { id: 'hp1',       name: 'Warband Health',      icon: '❤️', col: 1, row: 1, max: 5, base: 10,  req: ['root'],      stat: 'hp',        per: 0.06, desc: '+6% HP for every member, per level.' },
-  { id: 'xp',        name: 'Drill Sergeant',      icon: '📈', col: 2, row: 1, max: 4, base: 14,  req: ['root'],      stat: 'xp',        per: 0.10, desc: '+10% XP gained per level.' },
-  { id: 'stall',     name: 'Market Haggler',      icon: '🏪', col: 0, row: 2, max: 4, base: 22,  req: ['str1'],      stat: 'stall',     per: 0.15, desc: 'Market stall buffs & heals are 15% stronger per level.' },
-  { id: 'crowns',    name: 'Crown Bonus',         icon: '👑', col: 1, row: 2, max: 5, base: 20,  req: ['hp1'],       stat: 'crowns',    per: 0.08, desc: '+8% Crowns earned per level.' },
-  { id: 'veteran',   name: 'Seasoned Peasant',    icon: '🎖️', col: 2, row: 2, max: 3, base: 30,  req: ['xp'],        stat: 'startLevel',per: 1,    desc: 'Your first Peasant starts +1 level higher, per level.' },
-  { id: 'quality',   name: 'Royal Smiths',        icon: '🔨', col: 0, row: 3, max: 3, base: 40,  req: ['stall'],     stat: 'quality',   per: 1,    desc: 'Better gear quality and market offers, per level.' },
-  { id: 'monk',      name: 'Monk Class',          icon: '🙏', col: 1, row: 3, max: 1, base: 120, req: ['crowns'],    unit: true, achievement: 'fight8',   desc: 'Lets Peasants choose Monk (healer) at level 5.' },
-  { id: 'companion', name: 'Loyal Companion',     icon: '🤝', col: 2, row: 3, max: 3, base: 45,  req: ['veteran'],   stat: 'companion', per: 0.20, desc: '+20% chance per level to start with a 2nd Peasant.' },
-  { id: 'bench',     name: 'Reserve Bench',       icon: '🪑', col: 0, row: 4, max: 4, base: 35,  req: ['quality'],   stat: 'bench',     per: 1,    desc: '+1 reserve bench slot per level (up to 5). Benched units earn 50% XP.' },
-  { id: 'berserker', name: 'Berserker Class',     icon: '🪓', col: 1, row: 4, max: 1, base: 200, req: ['monk'],      unit: true, achievement: 'boss1',    desc: 'Lets Peasants choose Berserker at level 5.' },
-  { id: 'relicLuck', name: 'Relic Hunter',        icon: '🏺', col: 2, row: 4, max: 4, base: 45,  req: ['companion'], stat: 'relicLuck', per: 0.25, desc: '+25% Rare, Epic & Legendary boss relic odds per level.' },
-  { id: 'ranger',    name: 'Ranger Class',        icon: '🏹', col: 0, row: 5, max: 1, base: 110, req: ['bench'],     unit: true, achievement: 'fights20', desc: 'Lets Peasants choose Ranger (back-row archer) at level 5.' },
-  { id: 'str2',      name: 'Warband Strength II', icon: '🗡️', col: 1, row: 5, max: 5, base: 70,  req: ['berserker'], stat: 'str',       per: 0.07, desc: '+7% damage per level.' },
-  { id: 'mage',      name: 'Mage Class',          icon: '🔮', col: 2, row: 5, max: 1, base: 160, req: ['relicLuck'], unit: true, achievement: 'kills100', desc: 'Lets Peasants choose Mage (back-row caster) at level 5.' },
-  { id: 'hp2',       name: 'Warband Health II',   icon: '💖', col: 1, row: 6, max: 5, base: 70,  req: ['str2'],      stat: 'hp',        per: 0.07, desc: '+7% HP per level.' },
+  { id: 'root',       name: 'Royal Charter',       icon: '📜', col: 1, row: 0, max: 1, base: 8,   req: [],            desc: 'Opens the royal coffers. Unlocks the first branches.' },
+  { id: 'str1',       name: 'Warband Strength',    icon: '⚔️', col: 0, row: 1, max: 5, base: 10,  req: ['root'],      stat: 'str',        per: 0.06, desc: '+6% damage for every member, per level.' },
+  { id: 'hp1',        name: 'Warband Health',      icon: '❤️', col: 1, row: 1, max: 5, base: 10,  req: ['root'],      stat: 'hp',         per: 0.06, desc: '+6% HP for every member, per level.' },
+  { id: 'xp',         name: 'Drill Sergeant',      icon: '📈', col: 2, row: 1, max: 4, base: 14,  req: ['root'],      stat: 'xp',         per: 0.10, desc: '+10% XP gained per level.' },
+  { id: 'stall',      name: 'Merchant Guild',      icon: '🏪', col: 0, row: 2, max: 4, base: 22,  req: ['str1'],      stat: 'stall',      per: 0.15, desc: 'Market stall buffs & heals are 15% stronger per level.' },
+  { id: 'crowns',     name: 'Crown Bonus',         icon: '👑', col: 1, row: 2, max: 5, base: 20,  req: ['hp1'],       stat: 'crowns',     per: 0.08, desc: '+8% Crowns earned per level.' },
+  { id: 'veteran',    name: 'Seasoned Peasant',    icon: '🎖️', col: 2, row: 2, max: 3, base: 30,  req: ['xp'],        stat: 'startLevel', per: 1,    desc: 'Your first Peasant starts +1 level higher, per level.' },
+  { id: 'haggler',    name: 'Haggler',             icon: '🛒', col: 0, row: 3, max: 1, base: 55,  req: ['stall'],     stat: 'haggler',    per: 1,    desc: 'Market stalls show 5 offers instead of 4.' },
+  { id: 'fortify',    name: 'Fortify',             icon: '🛡️', col: 1, row: 3, max: 4, base: 18,  req: ['hp1'],       stat: 'fortify',    per: 0.05, desc: 'Front-row units take 5% less damage per level.' },
+  { id: 'bossslayer', name: 'Boss Slayer',         icon: '🗡️', col: 2, row: 3, max: 4, base: 45,  req: ['veteran'],   stat: 'bossSlayer', per: 0.08, desc: '+8% extra damage vs Bosses per level.' },
+  { id: 'quality',    name: 'Royal Smiths',        icon: '🔨', col: 0, row: 4, max: 3, base: 40,  req: ['stall'],     stat: 'quality',    per: 1,    desc: 'Better gear quality and market offers, per level.' },
+  { id: 'warchest',   name: 'War Chest',           icon: '🧰', col: 1, row: 4, max: 1, base: 65,  req: ['crowns'],    stat: 'warChest',   per: 1,    desc: 'Start each run with a free Market Stall pick.' },
+  { id: 'companion',  name: 'Loyal Companion',     icon: '🤝', col: 2, row: 4, max: 3, base: 45,  req: ['veteran'],   stat: 'companion',  per: 0.20, desc: '+20% chance per level to start with a 2nd Peasant.' },
+  { id: 'bench',      name: 'Reserve Bench',       icon: '🪑', col: 0, row: 5, max: 4, base: 35,  req: ['quality'],   stat: 'bench',      per: 1,    desc: '+1 reserve bench slot per level (up to 5). Benched units earn 50% XP.' },
+  { id: 'monk',       name: 'Monk Class',          icon: '🙏', col: 1, row: 5, max: 1, base: 120, req: ['crowns'],    unit: true, achievement: 'fight8',   desc: 'Lets Peasants choose Monk (healer) at level 5.' },
+  { id: 'relicLuck',  name: 'Relic Hunter',        icon: '🏺', col: 2, row: 5, max: 4, base: 45,  req: ['companion'], stat: 'relicLuck',  per: 0.25, desc: '+25% Rare, Epic & Legendary boss relic odds per level.' },
+  { id: 'ranger',     name: 'Ranger Class',        icon: '🏹', col: 0, row: 6, max: 1, base: 110, req: ['bench'],     unit: true, achievement: 'fights20', desc: 'Lets Peasants choose Ranger (back-row archer) at level 5.' },
+  { id: 'secondwind', name: 'Second Wind',         icon: '💫', col: 1, row: 6, max: 1, base: 95,  req: ['fortify'],   stat: 'secondWind', per: 1,    desc: 'Once per run, the first unit to die revives at 30% HP.' },
+  { id: 'mage',       name: 'Mage Class',          icon: '🔮', col: 2, row: 6, max: 1, base: 160, req: ['relicLuck'], unit: true, achievement: 'kills100', desc: 'Lets Peasants choose Mage (back-row caster) at level 5.' },
+  { id: 'str2',       name: 'Warband Strength II', icon: '⚔️', col: 0, row: 7, max: 5, base: 70,  req: ['berserker'], stat: 'str',        per: 0.07, desc: '+7% damage per level.' },
+  { id: 'berserker',  name: 'Berserker Class',     icon: '🪓', col: 1, row: 7, max: 1, base: 200, req: ['monk'],      unit: true, achievement: 'boss1',    desc: 'Lets Peasants choose Berserker at level 5.' },
+  { id: 'hp2',        name: 'Warband Health II',   icon: '💖', col: 2, row: 7, max: 5, base: 70,  req: ['berserker'], stat: 'hp',         per: 0.07, desc: '+7% HP per level.' },
 ];
 
 export const ACH_TEXT = {
@@ -280,6 +347,11 @@ export function nodeEffectText(node, level) {
   if (node.stat === 'companion') return Math.round(level * node.per * 100) + '% chance of 2nd Peasant';
   if (node.stat === 'bench') return (1 + level * node.per) + ' bench slots';
   if (node.stat === 'relicLuck') return '+' + Math.round(level * node.per * 100) + '% rare+ relic odds';
+  if (node.stat === 'haggler') return level > 0 ? '5 offers at every stall' : '4 offers -> 5 offers at stalls';
+  if (node.stat === 'warChest') return level > 0 ? '1 free stall pick at run start' : 'Start runs with 1 free stall pick';
+  if (node.stat === 'secondWind') return level > 0 ? '1st fallen unit revives at 30% HP' : 'Revive 1st fallen unit at 30% HP';
+  if (node.stat === 'fortify') return '-' + Math.round(level * node.per * 100) + '% front-row damage taken';
+  if (node.stat === 'bossSlayer') return '+' + Math.round(level * node.per * 100) + '% damage vs Bosses';
   return 'Lv ' + level;
 }
 
@@ -373,7 +445,7 @@ export function buyNode(save, id) {
 }
 
 export function bonuses(save) {
-  const b = { str: 1, hp: 1, xp: 1, stall: 1, crowns: 1, startLevel: 1, companion: 0, quality: 0, bench: 1, relicLuck: 0, monk: false, berserker: false, ranger: false, mage: false };
+  const b = { str: 1, hp: 1, xp: 1, stall: 1, crowns: 1, startLevel: 1, companion: 0, quality: 0, bench: 1, relicLuck: 0, haggler: 0, warChest: 0, secondWind: 0, fortify: 0, bossSlayer: 0, monk: false, berserker: false, ranger: false, mage: false };
   for (const n of TREE) {
     const l = levelOf(save, n.id);
     if (!l) continue;
@@ -397,7 +469,7 @@ export function availableClasses(bonus) {
 export function actOf(fightNo) { return Math.floor((fightNo - 1) / 10); }
 export function isBossFight(fightNo) { return fightNo % 10 === 0; }
 
-export const DIFF = { hpPer: 0.21, atkPer: 0.125, hpAct: 0.50, atkAct: 0.35, late: 1.05, lateFrom: 10 };
+export const DIFF = { hpPer: 0.255, atkPer: 0.155, hpAct: 0.52, atkAct: 0.38, late: 1.05, lateFrom: 10 };
 
 export function enemyScale(fightNo) {
   const act = actOf(fightNo);
@@ -459,7 +531,7 @@ export function makeMember(slot, level = 1, bonus = { hp: 1, str: 1 }, relics = 
   const m = {
     id: nextId++, cls: 'peasant', level, xp: 0, slot, hp: 1, maxHp: 1, alive: true,
     bonusHp: 0, bonusAtk: 0, skills: [], gear: { sword: null, shield: null, helmet: null },
-    pendingChoice: false,
+    pendingChoice: false, skillCharge: 0,
   };
   recalc(m, bonus, relics);
   m.hp = m.maxHp;
@@ -605,6 +677,7 @@ function living(ms) { return ms.filter(m => m.alive); }
 export function startFightRelics(state) {
   const events = [];
   for (const m of state.team) {
+    m.skillCharge = Math.min(50, m.skillCharge || 0);
     if (!m.alive) continue;
     const rb = relicBonusesFor(state.relics, m.cls);
     if (rb.specials.has('knightShield')) {
@@ -653,6 +726,7 @@ function hitMonster(state, m, t, dmg, events, proj = null) {
   if (root === 'spearman' && MONSTERS[t.kind].big) dmg *= 1.6;
   if (m.cls === 'inquisitor' && (t.kind === 'skeleton' || t.kind === 'boss')) dmg *= 1.8;
   if (m.cls === 'dragoon' && t.kind === 'boss') dmg *= 1.25;
+  if (t.kind === 'boss' && state.bonus?.bossSlayer) dmg *= (1 + state.bonus.bossSlayer);
   if (t.marked) dmg *= 1.3;
   t.hp -= dmg; t.hit = 1;
   const killed = t.hp <= 0 && t.alive;
@@ -668,6 +742,134 @@ function hitMonster(state, m, t, dmg, events, proj = null) {
   return killed ? 1 : 0;
 }
 
+
+function fireUnitSkill(state, m, base, events, rng) {
+  const sk = CLASS_SKILLS[m.cls] || CLASS_SKILLS.peasant;
+  const mons = state.monsters;
+  const team = state.team;
+  const proj = sk.proj || null;
+  let kills = 0;
+  events.push({ type: 'skill', src: m.id, name: sk.name, ico: sk.ico, cls: m.cls });
+
+  const healAllies = (count, pct) => {
+    const targets = teamAlive(team).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp).slice(0, count);
+    for (const a of targets) {
+      const amt = Math.min(a.maxHp - a.hp, a.maxHp * pct);
+      a.hp += amt;
+      if (amt > 0.1) events.push({ type: 'heal', src: m.id, target: a, amt });
+    }
+  };
+  const pickTargets = (n, weakestFirst = false) => {
+    const al = living(mons);
+    if (weakestFirst) return al.slice().sort((a, b) => a.hp - b.hp).slice(0, n);
+    return al.slice(0, n);
+  };
+
+  const k = sk.kind;
+  if (k === 'single') {
+    const t = pickMonsterFor(m, mons, rng);
+    if (t) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+  } else if (k === 'weakest') {
+    const t = pickTargets(1, true)[0];
+    if (t) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+  } else if (k === 'multi') {
+    for (let h = 0; h < sk.hits; h++) {
+      const t = pickMonsterFor(m, mons, rng);
+      if (t) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+    }
+  } else if (k === 'markMulti') {
+    const t0 = pickMonsterFor(m, mons, rng);
+    if (t0) t0.marked = true;
+    for (let h = 0; h < sk.hits; h++) {
+      const t = (t0 && t0.alive) ? t0 : pickMonsterFor(m, mons, rng);
+      if (t) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+    }
+  } else if (k === 'stunHit') {
+    const t = pickMonsterFor(m, mons, rng);
+    if (t) {
+      kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+      if (t.alive) t.snared = true;
+    }
+  } else if (k === 'hitHeal') {
+    const t = pickMonsterFor(m, mons, rng);
+    if (t) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+    healAllies(sk.healCount || 5, sk.healPct);
+  } else if (k === 'shieldStun') {
+    state.shield = (state.shield || 0) + sk.shield;
+    events.push({ type: 'absorb', target: m, amt: sk.shield });
+    const t = pickMonsterFor(m, mons, rng);
+    if (t) { kills += hitMonster(state, m, t, base * sk.mul, events, proj); if (t.alive) t.snared = true; }
+  } else if (k === 'shieldHeal') {
+    state.shield = (state.shield || 0) + sk.shield;
+    events.push({ type: 'absorb', target: m, amt: sk.shield });
+    const amt = Math.min(m.maxHp - m.hp, m.maxHp * sk.healPct);
+    m.hp += amt;
+    if (amt > 0.1) events.push({ type: 'heal', src: m.id, target: m, amt });
+  } else if (k === 'shieldAoe') {
+    state.shield = (state.shield || 0) + sk.shield;
+    events.push({ type: 'absorb', target: m, amt: sk.shield });
+    for (const t of pickTargets(sk.targets)) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+  } else if (k === 'cleave') {
+    for (const t of pickTargets(sk.targets)) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+  } else if (k === 'pierceStun') {
+    const ts = pickTargets(sk.targets);
+    ts.forEach((t, idx) => {
+      kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+      if (idx === 0 && t.alive) t.snared = true;
+    });
+  } else if (k === 'dive') {
+    const ts = pickTargets(2);
+    if (ts[0]) kills += hitMonster(state, m, ts[0], base * sk.mul * (ts[0].kind === 'boss' ? 1.35 : 1), events, proj);
+    if (ts[1]) kills += hitMonster(state, m, ts[1], base * sk.splash, events, proj);
+  } else if (k === 'aoe') {
+    for (const t of living(mons).slice()) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+  } else if (k === 'aoeSelfHeal') {
+    for (const t of living(mons).slice()) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+    const amt = Math.min(m.maxHp - m.hp, m.maxHp * sk.healPct);
+    m.hp += amt;
+    if (amt > 0.1) events.push({ type: 'heal', src: m.id, target: m, amt });
+  } else if (k === 'teamHeal') {
+    healAllies(5, sk.healPct);
+    if (sk.shield) { state.shield = (state.shield || 0) + sk.shield; events.push({ type: 'absorb', target: m, amt: sk.shield }); }
+  } else if (k === 'cleaveHeal') {
+    for (const t of pickTargets(sk.targets)) kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+    healAllies(5, sk.healPct);
+  } else if (k === 'lifesteal') {
+    let dealt = 0;
+    for (const t of pickTargets(sk.targets)) {
+      const d = base * sk.mul;
+      kills += hitMonster(state, m, t, d, events, proj);
+      dealt += d;
+    }
+    const amt = Math.min(m.maxHp - m.hp, dealt * sk.ls);
+    m.hp += amt;
+    if (amt > 0.1) events.push({ type: 'heal', src: m.id, target: m, amt });
+  } else if (k === 'snareAoe') {
+    for (const t of pickTargets(sk.targets)) {
+      kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+      if (t.alive) t.snared = true;
+    }
+  } else if (k === 'burnAoe') {
+    for (const t of living(mons).slice()) {
+      kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+      if (t.alive) t.burn = Math.max(t.burn || 0, base * sk.burn);
+    }
+  } else if (k === 'burnCleave') {
+    for (const t of pickTargets(sk.targets)) {
+      kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+      if (t.alive) t.burn = Math.max(t.burn || 0, base * sk.burn);
+    }
+  } else if (k === 'freezeAoe' || k === 'freezeShield') {
+    let fr = sk.freezes || 1;
+    for (const t of living(mons).slice()) {
+      kills += hitMonster(state, m, t, base * sk.mul, events, proj);
+      if (t.alive && fr > 0) { t.snared = true; fr--; }
+    }
+    if (sk.shield) { state.shield = (state.shield || 0) + sk.shield; events.push({ type: 'absorb', target: m, amt: sk.shield }); }
+  }
+  return kills;
+}
+
 export function crewTurn(state, rng) {
   const events = [];
   let kills = 0;
@@ -679,6 +881,17 @@ export function crewTurn(state, rng) {
     if (!m.alive) continue;
     const c = CLASSES[m.cls];
     const rb = relicBonusesFor(state.relics, m.cls);
+    if (canAct(m) && living(mons).length) {
+      m.skillCharge = (m.skillCharge || 0) + SKILL_GAIN;
+      if (m.skillCharge >= SKILL_MAX) {
+        m.skillCharge = 0;
+        m.acted = 1;
+        let skBase = m.atk * (state.atkBuff || 1) * (hasWarchief ? 1.15 : 1) * (0.92 + rng() * 0.16);
+        if (m.cls === 'bloodrager' || m.cls === 'ravager') skBase *= (1 + (1 - m.hp / m.maxHp) * 0.75);
+        kills += fireUnitSkill(state, m, skBase, events, rng);
+        continue;
+      }
+    }
 
     // Pure / hybrid healers (Monk, Abbot, Saint, Inquisitor)
     if (c.heal) {
@@ -814,11 +1027,22 @@ export function crewTurn(state, rng) {
 
 export function damageMember(state, c, dmg, events, src) {
   const raw = dmg;
+  if (rowOf(c) === 0 && state.bonus?.fortify) dmg *= (1 - Math.min(0.4, state.bonus.fortify));
   dmg *= (1 - c.def);
   if (state.shield > 0) { const absorbed = Math.min(state.shield, dmg); state.shield -= absorbed; dmg -= absorbed; if (absorbed > 0) events.push({ type: 'absorb', target: c, amt: absorbed }); }
   c.hp -= dmg; c.hit = 1;
-  const died = c.hp <= 0 && c.alive;
-  if (died) { c.alive = false; c.hp = 0; }
+  let died = c.hp <= 0 && c.alive;
+  if (died) {
+    if (state.bonus?.secondWind && !state.secondWindUsed) {
+      state.secondWindUsed = true;
+      c.hp = Math.max(1, Math.round(c.maxHp * 0.30));
+      c.alive = true;
+      died = false;
+      events.push({ type: 'revive', target: c, amt: c.hp });
+    } else {
+      c.alive = false; c.hp = 0;
+    }
+  }
   events.push({ type: 'hurt', src, target: c, dmg, died });
   if (src && src.alive) {
     let refl = c.skills.includes('thorns') ? 3 : 0;
@@ -925,8 +1149,9 @@ export function makeStallOffers(state, rng) {
     },
   ];
 
+  const offerCount = b.haggler ? 5 : 4;
   let guard = 0;
-  while (offers.length < 4 && guard++ < 40) {
+  while (offers.length < offerCount && guard++ < 50) {
     const o = generators[Math.floor(rng() * generators.length)]();
     if (offers.some(x => x.kind === o.kind && x.gear === o.gear && x.skill === o.skill)) continue;
     offers.push(o);

@@ -204,6 +204,8 @@ export function createAudio(getSave) {
 
   return {
     unlock,
+    skill: () => { tone(523.3, 0.08, 'triangle', 0.14, 160, 0); tone(784.0, 0.10, 'triangle', 0.15, 220, 0.06); tone(1046.5, 0.16, 'sine', 0.14, 0, 0.12); noise(0.10, 1800, 1.5, 0.06); },
+    revive: () => { tone(440, 0.12, 'sine', 0.14, 0, 0); tone(554.4, 0.14, 'sine', 0.14, 0, 0.09); tone(659.3, 0.16, 'triangle', 0.15, 0, 0.18); tone(880, 0.24, 'sine', 0.16, 0, 0.28); },
     setMusicMode,
     syncMute,
     update,

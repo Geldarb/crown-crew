@@ -135,6 +135,12 @@ export function createFX(scene) {
     }
   }
 
+  function spawnSkillBurst(x, y, z, colorHex = '#5ef0ff') {
+    spawnSparks(x, y, z, colorHex, 14);
+    spawnSparks(x, y + 0.3, z, '#fff5a8', 8);
+    spawnBonk(x, y, z, true);
+  }
+
   function spawnBonk(x, y, z, big = false) {
     if (bonks.length >= MAX_BONKS) bonks.shift();
     bonks.push({ x, y, z, t: 0, dur: big ? 0.26 : 0.18, maxS: big ? 2.4 : 1.5 });
@@ -324,5 +330,5 @@ export function createFX(scene) {
     }
   }
 
-  return { spawnSparks, spawnBonk, spawnDust, spawnProjectile, addShake, triggerHitStop, triggerBossSlowMo, stepTimers, getShakeOffset, update };
+  return { spawnSparks, spawnBonk, spawnSkillBurst, spawnDust, spawnProjectile, addShake, triggerHitStop, triggerBossSlowMo, stepTimers, getShakeOffset, update };
 }

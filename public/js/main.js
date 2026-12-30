@@ -1,4 +1,4 @@
-// Crown Crew v0.5 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
+// Crown Crew v0.6 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
 // boss relics (4 rarities + Legendary specials), reserve bench & dismiss, 6 full 3-tier class trees.
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
@@ -208,7 +208,8 @@ function newRun() {
     fightSpeed: save.fightSpeed || 1,
     time: 0, fightTime: 0,
     phase: 'crew', phaseT: 0, round: 0,
-    offers: null, picksLeft: 0, pickedOffers: [], pendingOffer: null, pendingOfferIdx: -1, pickMode: 'offer',
+    secondWindUsed: false,
+    offers: null, picksLeft: 0, picksTotal: 2, stallHeading: '🏪 Market Stall', pickedOffers: [], pendingOffer: null, pendingOfferIdx: -1, pickMode: 'offer',
     relicChoices: null,
     lastRecruitOffer: null,
     queue: [],
@@ -271,14 +272,14 @@ function applyBiome(idx) { biomeIdx = idx; world.applyBiome(biomeFor(idx)); }
 
 // ---------------- Floating texts ----------------
 const floatPool = [];
-function floatText(text, wx, wy, wz, cls = '') {
+function floatText(text, wx, wy, wz, cls = '', dur = 0.65) {
   let f = floatPool.find(x => !x.active);
   if (!f) {
     const el = document.createElement('div'); el.className = 'float';
     $('app').appendChild(el);
     f = { el, active: false }; floatPool.push(f);
   }
-  f.active = true; f.t = 0; f.dur = 0.65; f.wx = wx; f.wy = wy; f.wz = wz;
+  f.active = true; f.t = 0; f.dur = dur; f.wx = wx; f.wy = wy; f.wz = wz;
   f.el.textContent = text; f.el.className = 'float ' + cls; f.el.style.opacity = '1';
 }
 const _v3 = new THREE.Vector3();
@@ -332,7 +333,23 @@ function monsterPos(m) {
 function showEvents(events) {
   const sp = run ? run.fightSpeed : 1;
   for (const e of events) {
-    if (e.type === 'hit') {
+    if (e.type === 'skill') {
+      const src = memberById(e.src);
+      if (src) {
+        src.lunge = 1;
+        const cr = crewRigs.get(src.id)?.rig;
+        if (cr) cr.triggerAttack(sp);
+        fx.spawnSkillBurst(src.x, 1.35, src.z, D.CLASSES[e.cls]?.colour || '#5ef0ff');
+        fx.addShake(0.16);
+        AudioFX.skill();
+        floatText(e.ico + ' ' + e.name + '!', src.x, 2.45 + (src.slot % 3) * 0.52, src.z, 'skill', 1.05);
+      }
+    } else if (e.type === 'revive') {
+      const c = e.target;
+      fx.spawnSkillBurst(c.x, 1.2, c.z, '#9effa8');
+      AudioFX.revive();
+      floatText('💫 Second Wind!', c.x, 2.65, c.z, 'revive', 1.15);
+    } else if (e.type === 'hit') {
       const src = memberById(e.src);
       if (src) {
         src.lunge = 1;
@@ -551,11 +568,13 @@ function marchToNextStall(wasBoss) {
   updateHud();
 }
 
-function openMarketStall() {
+function openMarketStall(picks = 2, heading = '🏪 Market Stall') {
   mode = 'stall';
   run.marketVisited = true;
   run.offers = D.makeStallOffers(run, rng);
-  run.picksLeft = 2;
+  run.picksTotal = picks;
+  run.picksLeft = picks;
+  run.stallHeading = heading;
   run.pickedOffers = [];
   AudioFX.stall();
   renderMarketStall();
@@ -564,9 +583,10 @@ function openMarketStall() {
 }
 
 function renderMarketStall() {
-  $('stallTitle').textContent = '🏪 Market Stall';
-  $('stallSub').textContent = `Free! Pick 2 of 4 offers (${run.picksLeft} left)`;
+  $('stallTitle').textContent = run.stallHeading || '🏪 Market Stall';
+  $('stallSub').textContent = `Free! Pick ${run.picksTotal} of ${run.offers.length} offers (${run.picksLeft} left)`;
   const list = $('stallList');
+  list.classList.toggle('five', run.offers.length >= 5);
   list.innerHTML = '';
   run.offers.forEach((o, i) => {
     const b = document.createElement('button');
@@ -643,7 +663,8 @@ function memberRow(m, extra, isBench = false) {
   b.dataset.id = m.id;
   const skills = m.skills.map(s => D.SKILLS[s].ico).join('');
   const loc = isBench ? 'bench' : (m.slot < 3 ? 'front' : 'back');
-  b.innerHTML = `<div class="pi">${c.ico}</div><div class="pg"><div class="pn">${c.name} · Lv ${m.level} (${loc})${m.alive ? '' : ' · fallen'}</div><div class="pd">HP ${Math.ceil(m.hp)}/${m.maxHp} · ATK ${m.atk.toFixed(1)} · DEF ${Math.round(m.def * 100)}% ${gearText(m)} ${skills}</div><div class="pbar"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div>${extra || ''}</div>`;
+  const sk = c.skill ? `<div class="pd">⚡ ${c.skill.name}: ${c.skill.desc}</div>` : '';
+  b.innerHTML = `<div class="pi">${c.ico}</div><div class="pg"><div class="pn">${c.name} · Lv ${m.level} (${loc})${m.alive ? '' : ' · fallen'}</div><div class="pd">HP ${Math.ceil(m.hp)}/${m.maxHp} · ATK ${m.atk.toFixed(1)} · DEF ${Math.round(m.def * 100)}% ${gearText(m)} ${skills}</div><div class="pbar"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div>${sk}${extra || ''}</div>`;
   return b;
 }
 
@@ -729,7 +750,7 @@ function showClassChoice(m) {
     b.dataset.cls = cls;
     b.disabled = !ok;
     b.style.borderColor = ok ? c.colour : '#7a6a55';
-    b.innerHTML = `<div class="ci">${c.ico}</div><div class="cn">${c.name}</div><div class="cd">${ok ? c.desc : lockMsg}</div><div class="cstats">HP ${c.hp} · ATK ${c.atk} · DEF ${Math.round(c.def * 100)}%</div>`;
+    b.innerHTML = `<div class="ci">${c.ico}</div><div class="cn">${c.name}</div><div class="cd">${ok ? c.desc : lockMsg}</div><div class="cskill">⚡ <b>${c.skill.name}</b>: ${c.skill.desc}</div><div class="cstats">HP ${c.hp} · ATK ${c.atk} · DEF ${Math.round(c.def * 100)}%</div>`;
     b.addEventListener('click', () => chooseClass(m, cls));
     list.appendChild(b);
   }
@@ -814,6 +835,15 @@ function renderFormation() {
   const selM = selectedMemberObj();
   const canDismiss = !!selM && (run.team.length + run.bench.length > 1);
   $('btnFormDismiss').disabled = !canDismiss;
+  const tip = $('formTip');
+  if (tip) {
+    if (selM) {
+      const cl = D.CLASSES[selM.cls];
+      tip.innerHTML = `<b>${cl.ico} ${cl.name} (Lv ${selM.level})</b> — ⚡ <b>${cl.skill.name}:</b> ${cl.skill.desc}`;
+    } else {
+      tip.textContent = 'Tap a unit to see its class skill, or tap two slots to swap.';
+    }
+  }
 }
 
 function tapSlot(target) {
@@ -964,7 +994,12 @@ function startRun() {
   mode = 'run'; paused = false;
   show('hud');
   updateHud();
-  if (run.queue.length) processQueue(() => { mode = 'run'; hideAllScreens(); updateHud(); });
+  const afterStart = () => {
+    if (run.bonus.warChest > 0) { openMarketStall(1, '🧰 War Chest'); }
+    else { mode = 'run'; hideAllScreens(); updateHud(); }
+  };
+  if (run.queue.length) processQueue(afterStart);
+  else afterStart();
 }
 
 // ---------------- Skill Tree + Touch Tooltips ----------------
@@ -1324,7 +1359,7 @@ function getBar(i) {
   while (barPool.length <= i) {
     const d = document.createElement('div');
     d.className = 'ubar';
-    d.innerHTML = '<div class="lbl"></div><div class="hp"><i></i></div><div class="xp"><i></i></div>';
+    d.innerHTML = '<div class="lbl"></div><div class="hp"><i></i></div><div class="sk"><i></i></div><div class="xp"><i></i></div>';
     $('bars').appendChild(d);
     barPool.push(d);
   }
@@ -1343,6 +1378,11 @@ function updateBars() {
       d.className = 'ubar' + (c.slot >= 3 ? ' back' : '');
       d.querySelector('.hp i').style.width = Math.max(0, c.hp / c.maxHp * 100) + '%';
       d.querySelector('.hp i').style.background = c.hp / c.maxHp < 0.3 ? '#f0a04a' : '#4fd15a';
+      const skEl = d.querySelector('.sk');
+      skEl.style.display = '';
+      const skPct = Math.min(100, ((c.skillCharge || 0) / D.SKILL_MAX) * 100);
+      skEl.classList.toggle('hot', skPct >= 75);
+      skEl.querySelector('i').style.width = skPct + '%';
       d.querySelector('.xp').style.display = '';
       d.querySelector('.xp i').style.width = Math.min(100, c.xp / D.xpNeeded(c.level) * 100) + '%';
     }
@@ -1360,6 +1400,7 @@ function updateBars() {
       d.className = 'ubar foe' + (m.kind === 'boss' ? ' boss' : '');
       d.querySelector('.lbl').textContent = m.kind === 'boss' ? 'Ogre Warlord' + (m.enraged ? ' 😡' : '') : '';
       d.querySelector('.hp i').style.width = Math.max(0, m.hp / m.maxHp * 100) + '%';
+      d.querySelector('.sk').style.display = 'none';
       d.querySelector('.xp').style.display = 'none';
     }
   }
@@ -1372,13 +1413,13 @@ function updateRoster(visible) {
   const el = $('roster');
   if (!visible) { el.classList.add('hidden'); rosterSig = ''; return; }
   el.classList.remove('hidden');
-  const sig = run.team.map(c => [c.id, c.cls, c.level, Math.ceil(c.hp), c.maxHp, Math.round(c.xp), c.slot, c.alive, gearText(c)].join(',')).join('|');
+  const sig = run.team.map(c => [c.id, c.cls, c.level, Math.ceil(c.hp), c.maxHp, Math.round(c.xp), c.skillCharge || 0, c.slot, c.alive, gearText(c)].join(',')).join('|');
   if (sig === rosterSig) return;
   rosterSig = sig;
   const order = run.team.slice().sort((a, b) => a.slot - b.slot);
   el.innerHTML = order.map(c => {
     const cl = D.CLASSES[c.cls];
-    return `<div class="rc${c.slot >= 3 ? ' back' : ''}${c.alive ? '' : ' down'}"><div class="rn">${cl.ico} ${cl.name}</div><div class="rr">Lv ${c.level} · ${c.slot < 3 ? 'front' : 'back'} ${gearText(c)}</div><div class="hp"><i style="width:${c.alive ? Math.max(0, c.hp / c.maxHp * 100) : 0}%"></i></div><div class="rh">${c.alive ? Math.ceil(c.hp) + '/' + c.maxHp : 'fallen'}</div><div class="xp"><i style="width:${Math.min(100, c.xp / D.xpNeeded(c.level) * 100)}%"></i></div></div>`;
+    return `<div class="rc${c.slot >= 3 ? ' back' : ''}${c.alive ? '' : ' down'}"><div class="rn">${cl.ico} ${cl.name}</div><div class="rr">Lv ${c.level} · ${c.slot < 3 ? 'front' : 'back'} ${gearText(c)}</div><div class="hp"><i style="width:${c.alive ? Math.max(0, c.hp / c.maxHp * 100) : 0}%"></i></div><div class="sk"><i style="width:${c.alive ? Math.min(100, ((c.skillCharge || 0) / D.SKILL_MAX) * 100) : 0}%"></i></div><div class="rh">${c.alive ? Math.ceil(c.hp) + '/' + c.maxHp : 'fallen'}</div><div class="xp"><i style="width:${Math.min(100, c.xp / D.xpNeeded(c.level) * 100)}%"></i></div></div>`;
   }).join('');
 }
 
@@ -1498,6 +1539,7 @@ window.__cc = {
   aliveMonsters: () => (run ? livingMonsters().length : 0),
   killCrew: () => { if (run) { for (const c of run.team) c.alive = false; loseRun(); } },
   winFightNow: () => { if (run && mode === 'fight') { for (const m of run.monsters) m.alive = false; winFight(); } },
+  openMarketStall,
   pickOffer,
   pickMember: (id) => { const m = id == null ? run.team[0] : memberById(id); if (m) applyPendingOffer(m); },
   pickRelic,
