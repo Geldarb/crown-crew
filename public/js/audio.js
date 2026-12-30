@@ -211,6 +211,8 @@ export function createAudio(getSave) {
     horn,
     click() { tone(620, 0.045, 'triangle', 0.07, 120); },
     swing() { noise(0.07, 900, 1.5, 0.09); tone(280 + Math.random() * 80, 0.07, 'triangle', 0.09, -110); },
+    arrow() { noise(0.06, 1800, 2.2, 0.08); tone(520, 0.06, 'triangle', 0.07, -180); },
+    spell(kind = 'fire') { tone(kind === 'ice' ? 880 : kind === 'bolt' ? 660 : 340, 0.12, kind === 'bolt' ? 'sawtooth' : 'sine', 0.09, kind === 'ice' ? 280 : -140); },
     bonk(big = false) {
       tone(big ? 160 : 230, big ? 0.14 : 0.09, 'sine', big ? 0.20 : 0.13, big ? -95 : -110);
       noise(0.06, big ? 550 : 950, 1.8, big ? 0.14 : 0.08);

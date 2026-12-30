@@ -88,6 +88,27 @@ export function createFX(scene) {
     spd: 9 + Math.random() * 5,
   }));
 
+
+  // ---------- Ranged projectiles (arrows, fireballs, ice shards, arcane bolts) ----------
+  const MAX_PROJS = 36;
+  const projGeo = new THREE.ConeGeometry(0.14, 0.72, 5);
+  projGeo.rotateX(-Math.PI / 2);
+  const projMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const projMesh = new THREE.InstancedMesh(projGeo, projMat, MAX_PROJS);
+  projMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  projMesh.frustumCulled = false;
+  projMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PROJS * 3).fill(1), 3);
+  projMesh.count = 0;
+  scene.add(projMesh);
+  const projs = [];
+  const PROJ_COLS = { arrow: '#f5e6c8', fire: '#ff6b2b', ice: '#70e4ff', bolt: '#c580ff' };
+
+  function spawnProjectile(fx, fy, fz, tx, ty, tz, kind = 'arrow') {
+    if (projs.length >= MAX_PROJS) projs.shift();
+    const col = new THREE.Color(PROJ_COLS[kind] || '#ffffff');
+    projs.push({ fx, fy, fz, tx, ty, tz, t: 0, dur: 0.22, kind, r: col.r, g: col.g, b: col.b });
+  }
+
   // Screen shake, hit-stop, boss slow-mo
   let shake = 0;
   let hitStop = 0;
@@ -152,6 +173,32 @@ export function createFX(scene) {
   }
 
   function update(dt, t, centerX, centerZ, biomeIdx, camera) {
+
+    // Projectiles
+    let pc = 0;
+    for (let i = projs.length - 1; i >= 0; i--) {
+      const pr = projs[i];
+      pr.t += dt;
+      if (pr.t >= pr.dur) { projs.splice(i, 1); continue; }
+      const u = pr.t / pr.dur;
+      const px = pr.fx + (pr.tx - pr.fx) * u;
+      const py = pr.fy + (pr.ty - pr.fy) * u + Math.sin(u * Math.PI) * 0.85;
+      const pz = pr.fz + (pr.tz - pr.fz) * u;
+      const ang = Math.atan2(pr.tx - pr.fx, pr.tz - pr.fz);
+      _p.set(px, py, pz);
+      _e.set(0, ang, 0);
+      _q.setFromEuler(_e);
+      const sc = pr.kind === 'arrow' ? [0.6, 0.6, 1.3] : [1.35, 1.35, 1.35];
+      _s.set(sc[0], sc[1], sc[2]);
+      _m.compose(_p, _q, _s);
+      projMesh.setMatrixAt(pc, _m);
+      projMesh.instanceColor.setXYZ(pc, pr.r, pr.g, pr.b);
+      pc++;
+    }
+    projMesh.count = pc;
+    projMesh.instanceMatrix.needsUpdate = true;
+    projMesh.instanceColor.needsUpdate = true;
+
     // Sparks
     let sc = 0;
     for (let i = sparks.length - 1; i >= 0; i--) {
@@ -277,5 +324,5 @@ export function createFX(scene) {
     }
   }
 
-  return { spawnSparks, spawnBonk, spawnDust, addShake, triggerHitStop, triggerBossSlowMo, stepTimers, getShakeOffset, update };
+  return { spawnSparks, spawnBonk, spawnDust, spawnProjectile, addShake, triggerHitStop, triggerBossSlowMo, stepTimers, getShakeOffset, update };
 }

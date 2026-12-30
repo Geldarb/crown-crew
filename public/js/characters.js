@@ -4,7 +4,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import * as SkeletonUtils from '../vendor/SkeletonUtils.js';
-import { CLASSES } from './data.js';
+import { CLASSES, classRoot } from './data.js';
 
 const MODEL_PATHS = {
   knight: 'assets/models/knight.glb',
@@ -114,6 +114,19 @@ function makeCrossbow() {
   bolt.rotation.x = Math.PI / 2;
   bolt.position.set(0, 0.08, 0.35);
   g.add(bolt);
+  return g;
+}
+
+
+function makeBow() {
+  const g = new THREE.Group();
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.035, 5, 10, Math.PI), pMat('#6b4423'));
+  arc.rotation.z = -Math.PI / 2;
+  arc.position.set(0, 0.1, 0.25);
+  g.add(arc);
+  const str = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.88, 4), pMat('#e8e2d0'));
+  str.position.set(0, 0.1, 0.25);
+  g.add(str);
   return g;
 }
 
@@ -272,6 +285,7 @@ export class KayKitRig {
       else if (opts.propR === 'spear') prop = makeSpear(false);
       else if (opts.propR === 'halberd') prop = makeSpear(true);
       else if (opts.propR === 'crossbow') prop = makeCrossbow();
+      else if (opts.propR === 'bow') prop = makeBow();
       if (prop) this.handR.add(prop);
     }
 
@@ -435,8 +449,81 @@ export class KayKitRig {
 }
 
 export function createCrewRig(cls) {
-  const cfg = CLASS_CFG[cls] || CLASS_CFG.peasant;
-  return new KayKitRig(cfg.pack, { ...cfg, cls });
+  const info = CLASSES[cls] || CLASSES.peasant;
+  const root = classRoot(cls);
+  const tier = info.tier || 0;
+  const scale = (tier === 0 ? 0.68 : tier === 1 ? 0.76 : tier === 2 ? 0.83 : 0.89);
+  const tint = new THREE.Color('#ffffff').lerp(new THREE.Color(info.colour || '#ffffff'), 0.34).getStyle();
+
+  if (root === 'peasant') {
+    return new KayKitRig('rogue', {
+      cls, scale, tint, ring: info.colour,
+      show: [], hide: ['Knife', 'Knife_Offhand', '1H_Crossbow', '2H_Crossbow', 'Throwable', 'Rogue_Cape'],
+      propR: 'pitchfork', walk: 'Walking_B', attack: '1H_Melee_Attack_Chop',
+    });
+  }
+  if (root === 'knight') {
+    const heavy2H = cls === 'paladin' || cls === 'crusader' || cls === 'templar';
+    const bigShield = cls === 'guardian' || cls === 'bulwark' || cls === 'warden';
+    return new KayKitRig('knight', {
+      cls, scale, tint, ring: info.colour,
+      show: heavy2H
+        ? ['2H_Sword', 'Knight_Helmet', 'Knight_Cape']
+        : ['1H_Sword', bigShield ? 'Rectangle_Shield' : 'Badge_Shield', 'Knight_Helmet', ...(tier >= 2 ? ['Knight_Cape'] : [])],
+      hide: ['1H_Sword', '2H_Sword', '1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Round_Shield', 'Spike_Shield', 'Knight_Cape'],
+      walk: tier >= 2 ? 'Running_A' : 'Walking_A',
+      attack: heavy2H ? '2H_Melee_Attack_Chop' : '1H_Melee_Attack_Chop',
+    });
+  }
+  if (root === 'spearman') {
+    return new KayKitRig('rogue', {
+      cls, scale, tint, ring: info.colour,
+      show: tier >= 2 ? ['Rogue_Cape'] : [],
+      hide: ['Knife', 'Knife_Offhand', '1H_Crossbow', '2H_Crossbow', 'Throwable', 'Rogue_Cape'],
+      propR: tier >= 2 ? 'halberd' : 'spear',
+      walk: tier >= 2 ? 'Running_A' : 'Walking_A',
+      attack: tier >= 2 ? '2H_Melee_Attack_Slice' : '1H_Melee_Attack_Stab',
+    });
+  }
+  if (root === 'monk') {
+    const battle = cls === 'battlepriest' || cls === 'zealot' || cls === 'hermit';
+    return new KayKitRig('mage', {
+      cls, scale, tint, ring: info.colour,
+      show: ['2H_Staff', ...(tier >= 2 ? ['Mage_Cape'] : []), ...(cls === 'abbot' || cls === 'saint' || cls === 'inquisitor' ? ['Spellbook_open'] : [])],
+      hide: ['1H_Wand', 'Spellbook', 'Spellbook_open', 'Mage_Hat', 'Mage_Cape'],
+      walk: 'Walking_A',
+      attack: battle ? '1H_Melee_Attack_Chop' : 'Spellcast_Shoot',
+    });
+  }
+  if (root === 'berserker') {
+    const twoH = cls === 'warlord' || cls === 'warchief' || cls === 'reaver' || cls === 'ravager';
+    return new KayKitRig('barbarian', {
+      cls, scale: scale + 0.03, tint, ring: info.colour,
+      show: [...(twoH ? ['2H_Axe'] : ['1H_Axe', '1H_Axe_Offhand']), 'Barbarian_Hat', ...(tier >= 2 ? ['Barbarian_Cape'] : [])],
+      hide: ['1H_Axe', '2H_Axe', '1H_Axe_Offhand', 'Barbarian_Round_Shield', 'Mug', 'Barbarian_Cape'],
+      walk: 'Running_A',
+      attack: twoH ? '2H_Melee_Attack_Chop' : 'Dualwield_Melee_Attack_Chop',
+    });
+  }
+  if (root === 'ranger') {
+    const xbow = cls === 'arbalest' || cls === 'sniper';
+    return new KayKitRig('rogue', {
+      cls, scale, tint, ring: info.colour,
+      show: [...(xbow ? ['2H_Crossbow'] : []), ...(tier >= 2 ? ['Rogue_Cape'] : [])],
+      hide: ['Knife', 'Knife_Offhand', '1H_Crossbow', '2H_Crossbow', 'Throwable', 'Rogue_Cape'],
+      propR: xbow ? null : 'bow',
+      walk: tier >= 2 ? 'Running_A' : 'Walking_A',
+      attack: '1H_Melee_Attack_Stab',
+    });
+  }
+  // Mage tree (Pyromancer, Frost Mage, Inferno Lord, Ember Witch, Glacier Warden, Storm Caller)
+  return new KayKitRig('mage', {
+    cls, scale, tint, ring: info.colour,
+    show: ['2H_Staff', 'Mage_Hat', ...(tier >= 2 ? ['Mage_Cape'] : []), ...(tier >= 3 ? ['Spellbook_open'] : [])],
+    hide: ['1H_Wand', 'Spellbook', 'Spellbook_open', 'Mage_Cape'],
+    walk: 'Walking_A',
+    attack: 'Spellcast_Shoot',
+  });
 }
 
 export function createSkeletonRig(armoured = false) {

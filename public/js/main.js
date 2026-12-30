@@ -1,4 +1,5 @@
-// Crown Crew v0.4 - immersion update (hero camera, CC0 audio, impact juice, particles, Ulala biomes)
+// Crown Crew v0.5 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
+// boss relics (4 rarities + Legendary specials), reserve bench & dismiss, 6 full 3-tier class trees.
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
 import * as D from './data.js';
@@ -6,13 +7,15 @@ import {
   VERSION, MONSTERS, BIOMES, TREE, loadSave, writeSave, nodeState, buyNode,
   bonuses, actOf, isBossFight, crownsFor, levelOf,
 } from './data.js';
+import { createAudio } from './audio.js';
+import { createFX } from './fx.js';
+import { createWorld, roadX } from './world.js';
+import { loadCharacterModels, isModelsReady, createCrewRig, createMonsterRig } from './characters.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const TEST = params.has('test');
 const SEED = params.get('seed');
 
-// seeded rng if requested (tests)
 function makeRng(seed) {
   let a = seed >>> 0;
   return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -23,21 +26,13 @@ const store = (() => { try { const s = window.localStorage; s.getItem('x'); retu
 let save = loadSave(store);
 const persist = () => writeSave(store, save);
 
-import { createAudio } from './audio.js';
-import { createFX } from './fx.js';
-import { createWorld, roadX, ROAD_HALF } from './world.js';
-
 const AudioFX = createAudio(() => save);
-// Mobile autoplay rule: unlock audio on first user gesture anywhere
-const firstGesture = () => { AudioFX.unlock(); };
-window.addEventListener('pointerdown', firstGesture, { passive: true });
+window.addEventListener('pointerdown', () => AudioFX.unlock(), { passive: true });
 window.addEventListener('click', (e) => {
   AudioFX.unlock();
   if (e.target && e.target.closest && e.target.closest('button')) AudioFX.click();
 });
-import { loadCharacterModels, isModelsReady, createCrewRig, createMonsterRig } from './characters.js';
 
-// Start loading KayKit CC0 GLB models immediately
 loadCharacterModels();
 
 // ---------------- Renderer ----------------
@@ -46,12 +41,12 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 360);
-const hemi = new THREE.HemisphereLight('#dff0ff', '#597a3e', 1.05);
+const hemi = new THREE.HemisphereLight('#e4f5ff', '#4f7d36', 1.1);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff4d4', 1.75);
+const sun = new THREE.DirectionalLight('#fff6d6', 1.85);
 sun.position.set(8, 16, 10);
 scene.add(sun);
-scene.fog = new THREE.Fog('#cde6fa', 38, 138);
+scene.fog = new THREE.Fog('#c8e8fa', 42, 175);
 scene.background = new THREE.Color('#8fd0ff');
 
 const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -66,7 +61,7 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// ---------------- Instanced pools (shadows & roadside stalls) ----------------
+// ---------------- Shadows & Market Stall Tent ----------------
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 
@@ -77,43 +72,29 @@ class Pool {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
-    const col = new Float32Array(cap * 3).fill(1);
-    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(col, 3);
     scene.add(this.mesh);
   }
   begin() { this.count = 0; }
-  push(px, py, pz, ry, sx, sy, sz, tint) {
+  push(px, py, pz, ry, sx, sy, sz) {
     if (this.count >= this.cap) return;
     _p.set(px, py, pz); _q.setFromAxisAngle(_up, ry); _s.set(sx, sy, sz);
     _m.compose(_p, _q, _s);
-    this.mesh.setMatrixAt(this.count, _m);
-    if (tint) this.mesh.instanceColor.setXYZ(this.count, tint[0], tint[1], tint[2]);
-    else this.mesh.instanceColor.setXYZ(this.count, 1, 1, 1);
-    this.count++;
+    this.mesh.setMatrixAt(this.count++, _m);
   }
-  end() {
-    this.mesh.count = this.count;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor.needsUpdate = true;
-  }
+  end() { this.mesh.count = this.count; this.mesh.instanceMatrix.needsUpdate = true; }
 }
 
 const shadowGeo = new THREE.CircleGeometry(0.48, 12); shadowGeo.rotateX(-Math.PI / 2);
 const shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.24, depthWrite: false });
 const shadows = new Pool(shadowGeo, 128, shadowMat);
-
-const stallPools = {
-  smith: new Pool(M.blacksmithGeo(), 8, flatMat),
-  healer: new Pool(M.healerGeo(), 8, flatMat),
-  shrine: new Pool(M.shrineGeo(), 8, flatMat),
-};
+const marketPool = new Pool(M.blacksmithGeo(), 4, flatMat);
 
 const world = createWorld(scene, hemi, sun);
 const fx = createFX(scene);
 
-// ---------------- Rig pools for KayKit crew, monsters & menu showcase ----------------
-const crewRigs = new Map();    // member.id -> { rig, cls, builtReady }
-const monsterRigs = new Map(); // monster obj -> { rig, builtReady }
+// ---------------- Rig pools ----------------
+const crewRigs = new Map();
+const monsterRigs = new Map();
 let menuRigs = [];
 let menuBuiltReady = false;
 
@@ -127,8 +108,14 @@ function clearMonsterRigs() {
 }
 function clearMenuRigs() {
   for (const r of menuRigs) { scene.remove(r.root); r.dispose(); }
-  menuRigs = [];
-  menuBuiltReady = false;
+  menuRigs = []; menuBuiltReady = false;
+}
+function syncCrewRigPruning() {
+  if (!run) return;
+  const activeIds = new Set(run.team.map(c => c.id));
+  for (const [id, entry] of crewRigs.entries()) {
+    if (!activeIds.has(id)) { scene.remove(entry.rig.root); entry.rig.dispose(); crewRigs.delete(id); }
+  }
 }
 
 function getCrewRig(c) {
@@ -162,10 +149,10 @@ function ensureMenuRigs() {
   if (menuRigs.length && (menuBuiltReady || !ready)) return;
   clearMenuRigs();
   const showcase = [
-    ['knight', -1.5, -1.6, 0.2],
-    ['peasant', 0, -1.2, 0],
-    ['berserker', 1.5, -1.6, -0.2],
-    ['spearman', -0.85, -3.1, 0.12],
+    ['knight', -1.6, -1.6, 0.2],
+    ['ranger', 0, -1.2, 0],
+    ['mage', 1.6, -1.6, -0.2],
+    ['berserker', -0.85, -3.1, 0.12],
     ['monk', 0.85, -3.1, -0.12],
   ];
   for (const [cls, x, z, ry] of showcase) {
@@ -179,15 +166,14 @@ function ensureMenuRigs() {
   menuBuiltReady = ready;
 }
 
-// ---------------- World constants (v0.3 brisker pace) ----------------
-const CREW_SPEED = 9.0; // units per second
+// ---------------- World & Run state ----------------
+const CREW_SPEED = 9.0;
 const SLOT_POS = [
-  { ox: -1.5, oz: 0 }, { ox: 0, oz: 0 }, { ox: 1.5, oz: 0 }, // front row (3)
-  { ox: -0.8, oz: 1.9 }, { ox: 0.8, oz: 1.9 },               // back row (2)
+  { ox: -1.5, oz: 0 }, { ox: 0, oz: 0 }, { ox: 1.5, oz: 0 },
+  { ox: -0.85, oz: 1.9 }, { ox: 0.85, oz: 1.9 },
 ];
 
-// ---------------- Run state ----------------
-let mode = 'menu'; // menu | run | fight | cards | pick | class | form | end
+let mode = 'menu'; // menu | run | fight | stall | relic | pick | class | form | relics | end
 let paused = false;
 let simScale = 1;
 let run = null;
@@ -196,7 +182,7 @@ let camX = roadX(0), camY = 5.4, camZOff = 8.4, camLookY = 1.8, camLookZOff = -1
 let stepTimer = 0;
 
 function decorate(m) {
-  const cx = run ? roadX(run.dist) + run.x : roadX(0);
+  const cx = run ? roadX(run.dist) : roadX(0);
   m.x = cx; m.z = run ? run.z : 0;
   m.anim = Math.random() * 6.28; m.bob = Math.random() * 6.28;
   m.lunge = 0; m.hit = 0; m.acted = 0;
@@ -209,64 +195,51 @@ function newRun() {
   clearMenuRigs();
   const b = bonuses(save);
   run = {
-    z: 0, x: 0, targetX: 0, dist: 0,
-    team: [], crew: null,
+    z: 0, x: 0, dist: 0,
+    team: [], bench: [], relics: [],
     bonus: b,
     atkBuff: 1, shield: 0,
     fightNo: 1, fightsWon: 0, kills: 0, bosses: 0,
-    nextFightDist: 26, // ~halved from v0.2's 50
-    stalls: [], nextStallDist: 10,
-    monsters: [], encounterDist: 0,
-    speed: save.speed || 1,
+    nextFightDist: 24,
+    marketDist: -1, marketVisited: true,
+    bossSwapped: false,
+    monsters: [], encounterDist: 0, hornPlayed: false,
+    travelSpeed: save.travelSpeed || 1,
+    fightSpeed: save.fightSpeed || 1,
     time: 0, fightTime: 0,
-    crownsRun: 0,
     phase: 'crew', phaseT: 0, round: 0,
-    cards: null, picksLeft: 0, picked: [], pendingCard: null, pendingIdx: -1,
+    offers: null, picksLeft: 0, pickedOffers: [], pendingOffer: null, pendingOfferIdx: -1, pickMode: 'offer',
+    relicChoices: null,
     lastRecruitOffer: null,
-    bossEnraged: false,
-    stats: { stalls: 0 },
     queue: [],
     formReturn: 'run',
+    relicsReturn: 'run',
   };
   run.crew = run.team;
-  run.team.push(decorate(D.makeMember(1, b.startLevel, b)));
-  if (rng() < b.companion) run.team.push(decorate(D.makeMember(0, 1, b)));
-  for (const m of run.team) if (m.pendingClass) run.queue.push(m.id);
+  run.team.push(decorate(D.makeMember(1, b.startLevel, b, run.relics)));
+  if (rng() < b.companion) run.team.push(decorate(D.makeMember(0, 1, b, run.relics)));
+  for (const m of run.team) if (D.nextChoicesFor(m)) run.queue.push(m.id);
   layoutCrew();
   biomeIdx = 0;
-  applyBiome(0, true);
+  applyBiome(0);
   camX = roadX(0);
-  AudioFX.setMusicMode('travel');
-  spawnAhead();
   prepareEncounter();
 }
 
 function layoutCrew() {
-  const cx = run ? roadX(run.dist) + run.x : roadX(0);
+  const cx = run ? roadX(run.dist) : roadX(0);
   for (const c of run.team) {
     if (c.x == null || Number.isNaN(c.x)) decorate(c);
     const p = SLOT_POS[c.slot] || SLOT_POS[1];
     c.ox = p.ox; c.oz = p.oz; c.row = c.slot < 3 ? 0 : 1;
     if (mode === 'menu') { c.x = cx + c.ox; c.z = (run ? run.z : 0) + c.oz; }
   }
+  syncCrewRigPruning();
 }
 
 function crewAlive() { let n = 0; for (const c of run.team) if (c.alive) n++; return n; }
-function memberById(id) { return run.team.find(m => m.id === id); }
-
-// ---------------- Spawning ----------------
-function spawnAhead() {
-  while (run.nextStallDist < run.dist + 160) {
-    if (run.nextStallDist < run.nextFightDist - 6 && run.nextStallDist > run.dist + 4) {
-      const kinds = ['smith', 'healer', 'shrine'];
-      const kind = kinds[Math.floor(rng() * 3)];
-      const side = rng() < 0.5 ? -1 : 1;
-      run.stalls.push({ kind, x: side * 2.8, dist: run.nextStallDist, taken: false });
-    }
-    run.nextStallDist += 11 + rng() * 6;
-  }
-  run.stalls = run.stalls.filter(s => s.dist > run.dist - 15);
-}
+function allMembers() { return run ? [...run.team, ...run.bench] : []; }
+function memberById(id) { return allMembers().find(m => m.id === id); }
 
 function prepareEncounter() {
   clearMonsterRigs();
@@ -291,17 +264,12 @@ function prepareEncounter() {
   run.monsters = mons;
   run.encounterDist = run.nextFightDist;
   run.hornPlayed = false;
-  run.stalls = run.stalls.filter(s => Math.abs(s.dist - run.encounterDist) > 8);
 }
 
-// ---------------- Biomes ----------------
 function biomeFor(idx) { return BIOMES[idx % BIOMES.length]; }
-function applyBiome(idx) {
-  biomeIdx = idx;
-  world.applyBiome(biomeFor(idx));
-}
+function applyBiome(idx) { biomeIdx = idx; world.applyBiome(biomeFor(idx)); }
 
-// ---------------- Floating texts (pooled DOM) ----------------
+// ---------------- Floating texts ----------------
 const floatPool = [];
 function floatText(text, wx, wy, wz, cls = '') {
   let f = floatPool.find(x => !x.active);
@@ -333,27 +301,9 @@ function updateFloats(dt) {
 let bannerTimer = 0;
 function banner(text, dur = 1.0) { const b = $('banner'); b.textContent = text; b.classList.add('show'); bannerTimer = dur; }
 
-// ---------------- Input: drag steering ----------------
-const ROAD_LIMIT = ROAD_HALF - 0.9;
-let dragging = false, dragPid = null, dragStartX = 0, dragOriginX = 0;
-canvas.addEventListener('pointerdown', (e) => {
-  if (mode !== 'run' || paused) return;
-  AudioFX.unlock();
-  dragging = true; dragPid = e.pointerId; dragStartX = e.clientX; dragOriginX = run.targetX;
-  canvas.setPointerCapture?.(e.pointerId);
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (!dragging || e.pointerId !== dragPid || mode !== 'run') return;
-  const dx = (e.clientX - dragStartX) / Math.min(window.innerWidth, 500) * (ROAD_LIMIT * 2.5);
-  run.targetX = Math.max(-ROAD_LIMIT, Math.min(ROAD_LIMIT, dragOriginX + dx));
-});
-function endDrag(e) { if (e.pointerId === dragPid) { dragging = false; dragPid = null; } }
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
-
-// ---------------- Combat (v0.3: old 2x is the new 1x!) ----------------
-const TURN_TIME = 0.36; // seconds per side at 1x (was 0.7 in v0.2)
-const INTRO_TIME = 0.28; // snappy fight start (was 0.7 in v0.2)
+// ---------------- Combat ----------------
+const TURN_TIME = 0.36;
+const INTRO_TIME = 0.28;
 
 function startFight() {
   mode = 'fight';
@@ -362,9 +312,10 @@ function startFight() {
   run.fightStart = performance.now();
   layoutCrew();
   run.fightFront = run.z;
-  run.fightX = roadX(run.dist) + run.x;
   run.fightRoadX = roadX(run.encounterDist);
   AudioFX.setMusicMode('battle');
+  const startEv = D.startFightRelics(run);
+  if (startEv.length) showEvents(startEv);
   if (isBossFight(run.fightNo)) { banner('⚔️ BOSS: Ogre Warlord!', 1.6); AudioFX.boss(); }
   else { if (!run.hornPlayed) { run.hornPlayed = true; AudioFX.horn(); } banner('Fight ' + run.fightNo, 0.85); }
   updateHud();
@@ -379,7 +330,7 @@ function monsterPos(m) {
 }
 
 function showEvents(events) {
-  const sp = run ? run.speed : 1;
+  const sp = run ? run.fightSpeed : 1;
   for (const e of events) {
     if (e.type === 'hit') {
       const src = memberById(e.src);
@@ -395,6 +346,11 @@ function showEvents(events) {
       }
       const [x, z] = monsterPos(e.target);
       const hy = e.target.kind === 'boss' ? 2.4 : e.target.kind === 'troll' ? 1.6 : 1.05;
+      if (e.proj && src) {
+        fx.spawnProjectile(src.x, 1.35, src.z, x, hy, z, e.proj);
+        if (e.proj === 'arrow') AudioFX.arrow();
+        else AudioFX.spell(e.proj);
+      }
       const big = e.dmg >= 14 || e.target.kind === 'boss' || !e.target.alive;
       fx.spawnSparks(x, hy, z, !e.target.alive ? '#ffec70' : '#ffd24a', big ? 8 : 4);
       fx.spawnBonk(x, hy, z, big);
@@ -429,6 +385,9 @@ function showEvents(events) {
         floatText('-' + Math.max(1, Math.round(e.dmg)), c.x, 2.1, c.z, 'dmg-crew');
       }
       if (e.died) { AudioFX.death(); floatText('✖', c.x, 2.6, c.z, 'dmg-crew'); }
+    } else if (e.type === 'snared') {
+      const [x, z] = monsterPos(e.target);
+      floatText('❄️ Skipped!', x, 2.2, z, 'buff');
     } else if (e.type === 'absorb') {
       const c = e.target;
       floatText('✨' + Math.round(e.amt), c.x + 0.3, 2.5, c.z, 'buff');
@@ -457,7 +416,7 @@ function showEvents(events) {
 function crewTurn() {
   const res = D.crewTurn(run, rng);
   showEvents(res.events);
-  if (res.events.some(e => e.type === 'hit')) AudioFX.swing();
+  if (res.events.some(e => e.type === 'hit' && !e.proj)) AudioFX.swing();
   checkFightEnd();
 }
 
@@ -479,25 +438,36 @@ function checkFightEnd() {
 function winFight() {
   run.fightsWon++;
   run.lastFightSecs = (performance.now() - run.fightStart) / 1000;
+  save.totalFights = (save.totalFights || 0) + 1;
+  const kills = run.monsters.length;
+  save.totalKills = (save.totalKills || 0) + kills;
+
   const boss = isBossFight(run.fightNo);
   if (boss) {
     run.bosses++;
     if (run.fightNo === 10) save.ach.boss1 = true;
     if (run.fightNo === 20) save.ach.boss2 = true;
   }
-  if (run.fightNo >= 8 && !save.ach.fight8) { save.ach.fight8 = true; banner('🙏 Achievement: Monk class can be unlocked!', 1.8); }
+  if (run.fightNo >= 8 && !save.ach.fight8) { save.ach.fight8 = true; banner('🙏 Achievement: Monk class unlocked in Skill Tree!', 2.0); }
+  if (save.totalFights >= 20 && !save.ach.fights20) { save.ach.fights20 = true; banner('🏹 Achievement: Ranger class unlocked in Skill Tree!', 2.0); }
+  if (save.totalKills >= 100 && !save.ach.kills100) { save.ach.kills100 = true; banner('🔮 Achievement: Mage class unlocked in Skill Tree!', 2.0); }
   persist();
+
   run.shield = 0;
   AudioFX.win();
-  const kills = run.monsters.length;
-  const ev = D.grantXp(run.team, 6 + kills * 1.5 + (boss ? 12 : 0), run.bonus);
+  const ev = D.grantXp(run, 6 + kills * 1.5 + (boss ? 12 : 0));
   const ups = [...new Set(ev.filter(e => e.type === 'level').map(e => e.id))];
-  if (ups.length) setTimeout(() => { if (run) for (const id of ups) { const m = memberById(id); if (m) floatText('Lv ' + m.level + '!', m.x, 2.4, m.z, 'buff'); } }, 120);
-  for (const m of run.team) {
-    if (m.pendingAdvance) { const to = D.advance(m, run.bonus); if (to) { banner(D.CLASSES[to].ico + ' A hero rises: ' + D.CLASSES[to].name + '!', 1.8); } }
+  if (ups.length) setTimeout(() => { if (run) for (const id of ups) { const m = memberById(id); if (m && m.slot >= 0) floatText('Lv ' + m.level + '!', m.x, 2.4, m.z, 'buff'); } }, 120);
+  for (const m of allMembers()) {
     if (m.alive && m.skills.includes('secondwind')) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.2);
+    if (D.nextChoicesFor(m) && !run.queue.includes(m.id)) run.queue.push(m.id);
   }
-  showCards(boss);
+
+  if (boss) {
+    showRelicPick();
+  } else {
+    processQueue(() => marchToNextStall(false));
+  }
 }
 
 function loseRun() {
@@ -507,45 +477,157 @@ function loseRun() {
   finishRun();
 }
 
-// ---------------- Cards ----------------
-function showCards(boss) {
-  mode = 'cards';
-  run.cards = D.makeCards(run, boss, rng);
-  run.picksLeft = boss ? 2 : 1;
-  run.picked = [];
-  $('cardsTitle').textContent = boss ? '👑 Boss defeated!' : 'Victory!';
-  $('cardsSub').textContent = boss ? 'Pick 2 of 3 · bonus Crowns earned' : 'Pick 1 of 3';
-  const list = $('cardsList');
+// ---------------- Boss Relic Pick (1 of 3) & Owned Relics Modal ----------------
+function showRelicPick() {
+  mode = 'relic';
+  run.relicChoices = D.makeRelicChoices(run, rng);
+  const list = $('relicPickList');
   list.innerHTML = '';
-  run.cards.forEach((c, i) => {
+  run.relicChoices.forEach((r, i) => {
     const b = document.createElement('button');
-    b.className = 'card ' + c.cls;
+    b.className = 'relic-card ' + r.rarity;
     b.dataset.i = i;
-    b.innerHTML = `<div class="ico">${c.ico}</div><div class="amt">${c.title}</div><div class="sub2">${c.sub}</div>`;
-    b.addEventListener('click', () => pickCard(i, b));
+    b.innerHTML = `<div class="ri">${r.ico}</div><div class="rg"><div class="rn">${r.name} <span class="rtag">${D.RELIC_RARITIES[r.rarity].name}</span></div><div class="rd">${r.desc}</div></div>`;
+    b.addEventListener('click', () => pickRelic(i));
     list.appendChild(b);
   });
   hideAllScreens();
-  show('screen-cards');
+  show('screen-relic-pick');
 }
 
-function pickCard(i, el) {
-  if (mode !== 'cards' || run.picked.includes(i) || run.picksLeft <= 0) return;
-  const c = run.cards[i];
-  if (c.kind === 'recruit') {
-    if (run.team.length >= D.MAX_TEAM) return;
-    const m = D.applyCard(run, c);
-    if (m) decorate(m);
-    run.picked.push(i); run.picksLeft--;
-    el.classList.add('picked'); el.disabled = true;
-    AudioFX.card();
-    layoutCrew(); updateHud();
-    if (m && m.pendingClass) run.queue.push(m.id);
-    if (run.picksLeft <= 0) setTimeout(afterCards, 140);
+function pickRelic(i) {
+  if (mode !== 'relic' || !run.relicChoices || !run.relicChoices[i]) return;
+  const r = run.relicChoices[i];
+  run.relics.push(r);
+  D.recalcAll(run);
+  AudioFX.card();
+  banner(`${r.ico} Claimed ${r.name}!`, 1.5);
+  hide('screen-relic-pick');
+  updateHud();
+  processQueue(() => marchToNextStall(true));
+}
+
+function openRelics() {
+  if (!run) return;
+  run.relicsReturn = mode;
+  mode = 'relics';
+  const el = $('ownedRelicsList');
+  if (!run.relics.length) {
+    el.innerHTML = '<p>No relics yet. Defeat a Boss (every 10th fight) to claim a class relic!</p>';
+  } else {
+    const grouped = new Map();
+    for (const r of run.relics) {
+      const cur = grouped.get(r.id);
+      if (cur) cur.count++;
+      else grouped.set(r.id, { ...r, count: 1 });
+    }
+    el.innerHTML = [...grouped.values()].map(r =>
+      `<div class="relic-card ${r.rarity}"><div class="ri">${r.ico}</div><div class="rg"><div class="rn">${r.name}${r.count > 1 ? ' ×' + r.count : ''} <span class="rtag">${D.RELIC_RARITIES[r.rarity].name}</span></div><div class="rd">${r.desc}</div></div></div>`
+    ).join('');
+  }
+  hideAllScreens();
+  show('screen-relics');
+}
+
+// ---------------- Market Stall (Free, Pick 2 of 4 + Team/Bench swap) ----------------
+function marchToNextStall(wasBoss) {
+  hideAllScreens();
+  run.fightNo++;
+  run.bossSwapped = false;
+  run.monsters = [];
+  clearMonsterRigs();
+  run.marketDist = run.dist + 16;
+  run.marketVisited = false;
+  run.nextFightDist = run.dist + 42 + Math.min(10, Math.floor(run.fightNo * 0.4));
+  mode = 'run';
+  AudioFX.setMusicMode('travel');
+  if (wasBoss) {
+    const idx = actOf(run.fightNo);
+    applyBiome(idx);
+    banner('🌲 Entering: ' + biomeFor(idx).name, 1.8);
+  }
+  prepareEncounter();
+  layoutCrew();
+  updateHud();
+}
+
+function openMarketStall() {
+  mode = 'stall';
+  run.marketVisited = true;
+  run.offers = D.makeStallOffers(run, rng);
+  run.picksLeft = 2;
+  run.pickedOffers = [];
+  AudioFX.stall();
+  renderMarketStall();
+  hideAllScreens();
+  show('screen-stall');
+}
+
+function renderMarketStall() {
+  $('stallTitle').textContent = '🏪 Market Stall';
+  $('stallSub').textContent = `Free! Pick 2 of 4 offers (${run.picksLeft} left)`;
+  const list = $('stallList');
+  list.innerHTML = '';
+  run.offers.forEach((o, i) => {
+    const b = document.createElement('button');
+    b.className = 'card ' + o.cls + (run.pickedOffers.includes(i) ? ' picked' : '');
+    b.dataset.i = i;
+    b.disabled = run.pickedOffers.includes(i);
+    b.innerHTML = `<div class="ico">${o.ico}</div><div class="amt">${o.title}</div><div class="sub2">${o.sub}</div>`;
+    b.addEventListener('click', () => pickOffer(i));
+    list.appendChild(b);
+  });
+}
+
+function pickOffer(i) {
+  if (mode !== 'stall' || run.pickedOffers.includes(i) || run.picksLeft <= 0) return;
+  const o = run.offers[i];
+  if (o.kind === 'recruit') {
+    if (D.recruitStatus(run) === 'full') {
+      run.pendingOffer = o; run.pendingOfferIdx = i; run.pickMode = 'replace';
+      showPickMember(o, true);
+      return;
+    }
+    const res = D.applyOffer(run, o);
+    if (res.member) {
+      if (res.where === 'team') decorate(res.member);
+      if (D.nextChoicesFor(res.member)) run.queue.push(res.member.id);
+    }
+    finishOfferPick(i);
     return;
   }
-  run.pendingCard = c; run.pendingIdx = i;
-  showPickMember(c);
+  if (D.offerNeedsMember(o)) {
+    run.pendingOffer = o; run.pendingOfferIdx = i; run.pickMode = 'offer';
+    showPickMember(o, false);
+    return;
+  }
+  // Immediate buff / healAll
+  D.applyOffer(run, o);
+  if (o.kind === 'healAll') {
+    // Recreate rigs for revived crew members
+    for (const c of run.team) {
+      const entry = crewRigs.get(c.id);
+      if (entry && entry.rig.dead) { scene.remove(entry.rig.root); entry.rig.dispose(); crewRigs.delete(c.id); }
+    }
+  }
+  finishOfferPick(i);
+}
+
+function finishOfferPick(i) {
+  run.pickedOffers.push(i);
+  run.picksLeft--;
+  AudioFX.card();
+  layoutCrew();
+  updateHud();
+  if (run.picksLeft <= 0) {
+    hide('screen-stall');
+    processQueue(() => { mode = 'run'; hideAllScreens(); updateHud(); });
+  } else {
+    mode = 'stall';
+    renderMarketStall();
+    hideAllScreens();
+    show('screen-stall');
+  }
 }
 
 function gearText(m) {
@@ -554,85 +636,100 @@ function gearText(m) {
   return g.join(' ');
 }
 
-function memberRow(m, extra) {
+function memberRow(m, extra, isBench = false) {
   const c = D.CLASSES[m.cls];
   const b = document.createElement('button');
   b.className = 'pick' + (m.alive ? '' : ' down');
   b.dataset.id = m.id;
   const skills = m.skills.map(s => D.SKILLS[s].ico).join('');
-  b.innerHTML = `<div class="pi">${c.ico}</div><div class="pg"><div class="pn">${c.name} · Lv ${m.level} ${m.slot < 3 ? '(front)' : '(back)'}${m.alive ? '' : ' · fallen'}</div><div class="pd">HP ${Math.ceil(m.hp)}/${m.maxHp} · ATK ${m.atk.toFixed(1)} · DEF ${Math.round(m.def * 100)}% ${gearText(m)} ${skills}</div><div class="pbar"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div>${extra || ''}</div>`;
+  const loc = isBench ? 'bench' : (m.slot < 3 ? 'front' : 'back');
+  b.innerHTML = `<div class="pi">${c.ico}</div><div class="pg"><div class="pn">${c.name} · Lv ${m.level} (${loc})${m.alive ? '' : ' · fallen'}</div><div class="pd">HP ${Math.ceil(m.hp)}/${m.maxHp} · ATK ${m.atk.toFixed(1)} · DEF ${Math.round(m.def * 100)}% ${gearText(m)} ${skills}</div><div class="pbar"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div>${extra || ''}</div>`;
   return b;
 }
 
-function showPickMember(c) {
+function showPickMember(o, isReplace) {
   mode = 'pick';
   hideAllScreens();
-  $('pickTitle').textContent = c.kind === 'gear' ? 'Equip ' + c.title : c.title;
-  let sub = c.sub;
-  if (c.kind === 'gear') sub += '. Replaces that member\'s current ' + D.GEAR[c.gear].name.toLowerCase() + '.';
-  $('pickSub').textContent = 'Choose a member. ' + sub;
+  if (isReplace) {
+    $('pickTitle').textContent = 'Team & Bench Full!';
+    $('pickSub').textContent = 'Choose who leaves to make room for the new Peasant.';
+  } else {
+    $('pickTitle').textContent = o.kind === 'gear' ? 'Equip ' + o.title : o.title;
+    $('pickSub').textContent = 'Choose a member. ' + o.sub;
+  }
   const list = $('pickList');
   list.innerHTML = '';
-  for (const m of run.team) {
-    let extra = '';
-    if (c.kind === 'gear' && m.gear[c.gear]) extra = `<div class="pd">Has ${D.QUALITY[m.gear[c.gear].q].name} ${D.GEAR[c.gear].name}</div>`;
-    if (c.kind === 'skill' && m.skills.includes(c.skill)) extra = '<div class="pd">Already knows this</div>';
-    const b = memberRow(m, extra);
-    if (c.kind === 'skill' && m.skills.includes(c.skill)) b.disabled = true;
-    b.addEventListener('click', () => applyPending(m));
-    list.appendChild(b);
-  }
+  const addGroup = (label, arr, isBench) => {
+    if (!arr.length) return;
+    const hdr = document.createElement('div');
+    hdr.className = 'pick-sub-hdr';
+    hdr.textContent = label;
+    list.appendChild(hdr);
+    for (const m of arr) {
+      let extra = '';
+      if (!isReplace && o.kind === 'gear' && m.gear[o.gear]) extra = `<div class="pd">Has ${D.QUALITY[m.gear[o.gear].q].name} ${D.GEAR[o.gear].name}</div>`;
+      if (!isReplace && o.kind === 'skill' && m.skills.includes(o.skill)) extra = '<div class="pd">Already knows this</div>';
+      const b = memberRow(m, extra, isBench);
+      if (!isReplace && o.kind === 'skill' && m.skills.includes(o.skill)) b.disabled = true;
+      b.addEventListener('click', () => applyPendingOffer(m));
+      list.appendChild(b);
+    }
+  };
+  addGroup('Active Team', run.team, false);
+  addGroup('Reserve Bench', run.bench, true);
   show('screen-pick');
 }
 
-function applyPending(m) {
-  if (mode !== 'pick' || !run.pendingCard) return;
-  const c = run.pendingCard;
-  D.applyCard(run, c, m);
-  const i = run.pendingIdx;
-  run.picked.push(i); run.picksLeft--;
-  run.pendingCard = null;
-  AudioFX.card();
+function applyPendingOffer(m) {
+  if (mode !== 'pick' || !run.pendingOffer) return;
+  const o = run.pendingOffer;
+  const i = run.pendingOfferIdx;
+  const res = D.applyOffer(run, o, m);
+  if (res.member && res.where === 'team') decorate(res.member);
+  if (res.member && D.nextChoicesFor(res.member)) run.queue.push(res.member.id);
+  run.pendingOffer = null;
   hide('screen-pick');
-  if (run.picksLeft <= 0) { afterCards(); return; }
-  mode = 'cards';
-  show('screen-cards');
-  const el = $('cardsList').children[i];
-  if (el) { el.classList.add('picked'); el.disabled = true; }
-  updateHud();
+  finishOfferPick(i);
 }
 
-function afterCards() {
-  hideAllScreens();
-  for (const m of run.team) if (m.pendingClass && !run.queue.includes(m.id)) run.queue.push(m.id);
-  processQueue();
-}
-
-function processQueue() {
+// ---------------- 3-Tier Class Tree Picker (Lv 5 / Lv 10 / Lv 15) ----------------
+let queueDoneCb = null;
+function processQueue(onDone) {
+  if (onDone) queueDoneCb = onDone;
   while (run.queue.length) {
     const id = run.queue.shift();
     const m = memberById(id);
-    if (m && m.pendingClass) { showClassChoice(m); return; }
+    if (m && D.nextChoicesFor(m)) { showClassChoice(m); return; }
   }
-  continueMarch();
+  const cb = queueDoneCb;
+  queueDoneCb = null;
+  if (cb) cb();
 }
 
 function showClassChoice(m) {
   mode = 'class';
   hideAllScreens();
-  const avail = D.availableClasses(run.bonus);
-  $('classTitle').textContent = 'Level ' + m.level + '! Choose a class';
-  $('classSub').textContent = 'Your Peasant is ready to specialise.';
+  const choices = D.nextChoicesFor(m);
+  const isBase = m.cls === 'peasant';
+  const avail = isBase ? D.availableClasses(run.bonus) : choices;
+  const tierLbl = isBase ? 'Level 5! Choose a Class' : (D.CLASSES[m.cls].tier === 1 ? 'Level 10! Choose a Subclass' : 'Level 15! Master Specialisation');
+  $('classTitle').textContent = tierLbl;
+  $('classSub').textContent = `${D.CLASSES[m.cls].ico} ${D.CLASSES[m.cls].name} (Lv ${m.level}) is ready to promote.`;
   const list = $('classList');
   list.innerHTML = '';
-  for (const cls of D.BASE_CLASSES) {
+  for (const cls of choices) {
     const c = D.CLASSES[cls];
     const ok = avail.includes(cls);
+    const treeNode = TREE.find(n => n.id === cls);
+    const lockMsg = treeNode && treeNode.achievement
+      ? `Unlock in Skill Tree (${D.ACH_TEXT[treeNode.achievement]})`
+      : 'Unlock in Skill Tree';
     const b = document.createElement('button');
     b.className = 'class-opt';
     b.dataset.cls = cls;
     b.disabled = !ok;
-    b.innerHTML = `<div class="ci">${c.ico}</div><div class="cn">${c.name}</div><div class="cd">${ok ? D.CLASS_DESC[cls] : 'Unlock in the Skill Tree'}</div>`;
+    b.style.borderColor = ok ? c.colour : '#7a6a55';
+    b.innerHTML = `<div class="ci">${c.ico}</div><div class="cn">${c.name}</div><div class="cd">${ok ? c.desc : lockMsg}</div><div class="cstats">HP ${c.hp} · ATK ${c.atk} · DEF ${Math.round(c.def * 100)}%</div>`;
     b.addEventListener('click', () => chooseClass(m, cls));
     list.appendChild(b);
   }
@@ -640,47 +737,36 @@ function showClassChoice(m) {
 }
 
 function chooseClass(m, cls) {
-  if (mode !== 'class' || !D.availableClasses(run.bonus).includes(cls)) return;
-  D.promote(m, cls, run.bonus);
-  if (m.pendingAdvance) { const to = D.advance(m, run.bonus); if (to) banner(D.CLASSES[to].ico + ' ' + D.CLASSES[to].name + '!', 1.5); }
+  const choices = D.nextChoicesFor(m);
+  if (mode !== 'class' || !choices || !choices.includes(cls)) return;
+  if (m.cls === 'peasant' && !D.availableClasses(run.bonus).includes(cls)) return;
+  D.promote(m, cls, run.bonus, run.relics);
   AudioFX.win();
   banner(D.CLASSES[cls].ico + ' ' + D.CLASSES[cls].name + '!', 1.3);
   hide('screen-class');
-  if (classStartMode) { classStartMode = false; processQueueStart(); return; }
+  if (D.nextChoicesFor(m)) run.queue.unshift(m.id);
   processQueue();
 }
 
-function continueMarch() {
-  hideAllScreens();
-  const boss = isBossFight(run.fightNo);
-  run.fightNo++;
-  run.monsters = [];
-  clearMonsterRigs();
-  // ~halved road length between fights (was 78 + min(24, fightNo) in v0.2)
-  run.nextFightDist = run.dist + 40 + Math.min(12, Math.floor(run.fightNo * 0.5));
-  run.nextStallDist = run.dist + 10;
-  mode = 'run';
-  if (boss) {
-    const idx = actOf(run.fightNo);
-    applyBiome(idx);
-    banner('🌲 Entering: ' + biomeFor(idx).name, 1.8);
-  }
-  spawnAhead();
-  prepareEncounter();
-  layoutCrew();
-  updateHud();
-}
-
-// ---------------- Formation ----------------
-let formSel = -1;
+// ---------------- Formation, Reserve Bench & Dismiss ----------------
+// sel: null | { kind: 'active', slot: 0..4 } | { kind: 'bench', idx: 0..4 }
+let formSel = null;
 function openFormation(from = 'run') {
   if (!run) return;
   run.formReturn = from;
   mode = 'form';
-  formSel = -1;
+  formSel = null;
   hideAllScreens();
+  $('formTitle').textContent = from === 'preboss' ? '👑 Boss Ahead! Swap Team & Bench?' : 'Team & Bench';
+  $('btnFormDone').textContent = from === 'preboss' ? '⚔️ Fight Boss!' : 'Done';
   renderFormation();
   show('screen-form');
+}
+
+function selectedMemberObj() {
+  if (!formSel || !run) return null;
+  if (formSel.kind === 'active') return run.team.find(x => x.slot === formSel.slot) || null;
+  return run.bench[formSel.idx] || null;
 }
 
 function renderFormation() {
@@ -691,65 +777,99 @@ function renderFormation() {
     row.innerHTML = `<div class="rl">${label}</div>`;
     for (const s of slots) {
       const m = run.team.find(x => x.slot === s);
+      const isSel = formSel && formSel.kind === 'active' && formSel.slot === s;
       const b = document.createElement('button');
-      b.className = 'slot' + (m ? ' filled' : '') + (formSel === s ? ' sel' : '') + (m && !m.alive ? ' down' : '');
+      b.className = 'slot' + (m ? ' filled' : '') + (isSel ? ' sel' : '') + (m && !m.alive ? ' down' : '');
       b.dataset.slot = s;
       b.innerHTML = m
         ? `<div class="si">${D.CLASSES[m.cls].ico}</div><div class="sn">${D.CLASSES[m.cls].name}</div><div class="sl">Lv ${m.level} · ${Math.ceil(m.hp)}/${m.maxHp}</div>`
         : '<div class="sl">Empty</div>';
-      b.addEventListener('click', () => tapSlot(s));
+      b.addEventListener('click', () => tapSlot({ kind: 'active', slot: s }));
       row.appendChild(b);
     }
     g.appendChild(row);
   };
   mkRow('Front', D.FRONT_SLOTS);
   mkRow('Back', D.BACK_SLOTS);
+
+  // Reserve Bench row
+  const maxBench = run.bonus.bench || 1;
+  const bRow = document.createElement('div');
+  bRow.className = 'form-row bench-row';
+  bRow.innerHTML = `<div class="rl">Bench</div>`;
+  for (let i = 0; i < maxBench; i++) {
+    const m = run.bench[i];
+    const isSel = formSel && formSel.kind === 'bench' && formSel.idx === i;
+    const b = document.createElement('button');
+    b.className = 'slot' + (m ? ' filled' : '') + (isSel ? ' sel' : '') + (m && !m.alive ? ' down' : '');
+    b.dataset.bench = i;
+    b.innerHTML = m
+      ? `<div class="si">${D.CLASSES[m.cls].ico}</div><div class="sn">${D.CLASSES[m.cls].name}</div><div class="sl">Lv ${m.level}</div>`
+      : '<div class="sl">Bench</div>';
+    b.addEventListener('click', () => tapSlot({ kind: 'bench', idx: i }));
+    bRow.appendChild(b);
+  }
+  g.appendChild(bRow);
+
+  const selM = selectedMemberObj();
+  const canDismiss = !!selM && (run.team.length + run.bench.length > 1);
+  $('btnFormDismiss').disabled = !canDismiss;
 }
 
-function tapSlot(s) {
-  if (formSel < 0) {
-    if (run.team.some(x => x.slot === s)) { formSel = s; renderFormation(); }
+function tapSlot(target) {
+  if (typeof target === 'number') target = { kind: 'active', slot: target };
+  if (!formSel) {
+    const hasUnit = target.kind === 'active'
+      ? run.team.some(x => x.slot === target.slot)
+      : !!run.bench[target.idx];
+    if (hasUnit) { formSel = target; renderFormation(); }
     return;
   }
-  if (formSel === s) { formSel = -1; renderFormation(); return; }
-  D.swapSlots(run.team, formSel, s);
-  formSel = -1;
+  if (formSel.kind === target.kind && (formSel.slot === target.slot && formSel.idx === target.idx)) {
+    formSel = null; renderFormation(); return;
+  }
+  if (formSel.kind === 'active' && target.kind === 'active') {
+    D.swapSlots(run.team, formSel.slot, target.slot);
+  } else if (formSel.kind === 'active' && target.kind === 'bench') {
+    D.swapTeamBench(run, formSel.slot, target.idx);
+  } else if (formSel.kind === 'bench' && target.kind === 'active') {
+    D.swapTeamBench(run, target.slot, formSel.idx);
+  } else if (formSel.kind === 'bench' && target.kind === 'bench') {
+    const a = run.bench[formSel.idx], b = run.bench[target.idx];
+    if (a && b) { run.bench[formSel.idx] = b; run.bench[target.idx] = a; }
+  }
+  formSel = null;
   layoutCrew();
   renderFormation();
 }
 
-function closeFormation() {
-  hide('screen-form');
-  mode = run.formReturn || 'run';
-  updateHud();
+function dismissSelected() {
+  const m = selectedMemberObj();
+  if (!m) return false;
+  const ok = D.dismissMember(run, m.id);
+  if (ok) {
+    formSel = null;
+    layoutCrew();
+    renderFormation();
+    updateHud();
+  }
+  return ok;
 }
 
-// ---------------- Stalls ----------------
-function applyStall(s) {
-  s.taken = true; run.stats.stalls++;
-  const mult = run.bonus.stall;
-  const cx = roadX(run.dist) + run.x;
-  if (s.kind === 'smith') {
-    const inc = +(0.1 * mult).toFixed(2);
-    run.atkBuff = +(run.atkBuff + inc).toFixed(2);
-    floatText('⚒ +' + Math.round(inc * 100) + '% ATK', cx, 2.5, run.z, 'buff');
-  } else if (s.kind === 'healer') {
-    for (const c of run.team) {
-      if (c.alive) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.45 * mult);
-      else {
-        c.alive = true; c.hp = Math.round(c.maxHp * 0.4);
-        // Revive rig cleanly
-        const entry = crewRigs.get(c.id);
-        if (entry) { scene.remove(entry.rig.root); entry.rig.dispose(); crewRigs.delete(c.id); }
-      }
-    }
-    floatText('✚ Warband healed!', cx, 2.5, run.z, 'buff');
-  } else {
-    const amt = Math.round(28 * mult);
-    run.shield += amt;
-    floatText('✨ +' + amt + ' Shield', cx, 2.5, run.z, 'buff');
+function closeFormation() {
+  hide('screen-form');
+  if (run.formReturn === 'preboss') {
+    run.bossSwapped = true;
+    startFight();
+    return;
   }
-  AudioFX.stall();
+  if (run.formReturn === 'stall') {
+    mode = 'stall';
+    renderMarketStall();
+    show('screen-stall');
+    return;
+  }
+  mode = 'run';
   updateHud();
 }
 
@@ -793,19 +913,27 @@ function finishRun() {
 // ---------------- HUD & screens ----------------
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
-const SCREENS = ['screen-menu', 'screen-cards', 'screen-pick', 'screen-class', 'screen-form', 'screen-end', 'screen-tree', 'screen-pause', 'screen-how', 'screen-credits'];
+const SCREENS = ['screen-menu', 'screen-stall', 'screen-relic-pick', 'screen-relics', 'screen-pick', 'screen-class', 'screen-form', 'screen-end', 'screen-tree', 'screen-pause', 'screen-how', 'screen-credits'];
 function hideAllScreens() { SCREENS.forEach(hide); }
 
 function updateHud() {
   if (!run) return;
-  $('hudCrew').textContent = '👥 ' + crewAlive() + '/' + run.team.length;
+  $('hudCrew').textContent = '👥 ' + crewAlive() + '/' + run.team.length + (run.bench.length ? ' (+' + run.bench.length + ')' : '');
   $('hudFight').textContent = (isBossFight(run.fightNo) ? '👑 ' : '') + 'Fight ' + run.fightNo;
   const est = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses }, run.bonus.crowns).total;
   $('hudCrowns').textContent = '👑 ' + est;
-  $('btnSpeed').textContent = run.speed + 'x';
+  $('btnTravelSpeed').textContent = '🏃 ' + run.travelSpeed + 'x';
+  $('btnFightSpeed').textContent = '⚔️ ' + run.fightSpeed + 'x';
   $('btnForm').style.display = mode === 'run' ? '' : 'none';
+  const relBtn = $('btnRelics');
+  if (run.relics.length > 0) {
+    relBtn.classList.remove('hidden');
+    relBtn.textContent = '🏺 ' + run.relics.length;
+  } else {
+    relBtn.classList.add('hidden');
+  }
   const b = [];
-  if (run.atkBuff > 1) b.push('<span>⚒️ +' + Math.round((run.atkBuff - 1) * 100) + '%</span>');
+  if (run.atkBuff > 1.001) b.push('<span>⚒️ +' + Math.round((run.atkBuff - 1) * 100) + '%</span>');
   if (run.shield > 0) b.push('<span>✨ ' + Math.round(run.shield) + '</span>');
   $('hudBuffs').innerHTML = b.join('');
 }
@@ -836,20 +964,10 @@ function startRun() {
   mode = 'run'; paused = false;
   show('hud');
   updateHud();
-  if (run.queue.length) processQueueStart();
+  if (run.queue.length) processQueue(() => { mode = 'run'; hideAllScreens(); updateHud(); });
 }
 
-let classStartMode = false;
-function processQueueStart() {
-  while (run.queue.length) {
-    const id = run.queue.shift();
-    const m = memberById(id);
-    if (m && m.pendingClass) { classStartMode = true; showClassChoice(m); return; }
-  }
-  mode = 'run';
-}
-
-// ---------------- Skill Tree + Touch-Friendly Tooltip ----------------
+// ---------------- Skill Tree + Touch Tooltips ----------------
 let treeReturn = 'menu';
 let selectedNodeId = null;
 
@@ -873,15 +991,10 @@ function updateTreeTooltip(id) {
   $('tipLvl').textContent = n.max > 1 ? `Lv ${st.lvl}/${n.max}` : (st.lvl > 0 ? 'Owned' : 'Unowned');
   $('tipDesc').textContent = n.desc;
 
-  // Current -> Next effect
   let eff = '';
-  if (st.state === 'maxed') {
-    eff = 'Maxed: ' + D.nodeEffectText(n, st.lvl);
-  } else if (st.lvl > 0) {
-    eff = 'Current: ' + D.nodeEffectText(n, st.lvl) + '  →  Next: ' + D.nodeEffectText(n, st.lvl + 1);
-  } else {
-    eff = 'Next: ' + D.nodeEffectText(n, 1);
-  }
+  if (st.state === 'maxed') eff = 'Maxed: ' + D.nodeEffectText(n, st.lvl);
+  else if (st.lvl > 0) eff = 'Current: ' + D.nodeEffectText(n, st.lvl) + '  →  Next: ' + D.nodeEffectText(n, st.lvl + 1);
+  else eff = 'Next: ' + D.nodeEffectText(n, 1);
   $('tipEffect').textContent = eff;
 
   if (st.state === 'buyable') {
@@ -914,13 +1027,7 @@ function buySelectedNode() {
   const st = nodeState(save, n);
   if (st.state !== 'buyable') return false;
   const r = buyNode(save, selectedNodeId);
-  if (r.ok) {
-    persist();
-    AudioFX.buy();
-    renderTree();
-    updateTreeTooltip(selectedNodeId);
-    return true;
-  }
+  if (r.ok) { persist(); AudioFX.buy(); renderTree(); updateTreeTooltip(selectedNodeId); return true; }
   return false;
 }
 
@@ -962,14 +1069,10 @@ function renderTree() {
   tree.innerHTML = html;
   tree.querySelectorAll('.node').forEach(btn => {
     const id = btn.dataset.id;
-    let holdTimer = null;
-    let held = false;
+    let holdTimer = null, held = false;
     btn.addEventListener('pointerdown', () => {
       held = false;
-      holdTimer = setTimeout(() => {
-        held = true;
-        selectTreeNode(id);
-      }, 320);
+      holdTimer = setTimeout(() => { held = true; selectTreeNode(id); }, 320);
     });
     const cancelHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
     btn.addEventListener('pointerup', cancelHold);
@@ -978,22 +1081,13 @@ function renderTree() {
     btn.addEventListener('click', () => {
       cancelHold();
       if (held) { held = false; return; }
-      if (selectedNodeId === id) {
-        // Second tap on an already-selected buyable node upgrades it; otherwise refreshes tooltip
-        if (!buySelectedNode()) selectTreeNode(id);
-      } else {
-        selectTreeNode(id);
-      }
+      if (selectedNodeId === id) { if (!buySelectedNode()) selectTreeNode(id); }
+      else selectTreeNode(id);
     });
   });
 }
 
-function selectTreeNode(id) {
-  selectedNodeId = id;
-  renderTree();
-  updateTreeTooltip(id);
-}
-
+function selectTreeNode(id) { selectedNodeId = id; renderTree(); updateTreeTooltip(id); }
 function openTree(from) {
   treeReturn = from;
   hideAllScreens();
@@ -1003,7 +1097,7 @@ function openTree(from) {
   show('screen-tree');
 }
 
-// buttons
+// ---------------- Buttons ----------------
 $('btnPlay').addEventListener('click', () => { AudioFX.unlock(); startRun(); });
 $('btnTree').addEventListener('click', () => openTree('menu'));
 $('btnTipBuy').addEventListener('click', () => buySelectedNode());
@@ -1018,11 +1112,38 @@ $('btnMenu').addEventListener('click', () => { if (mode === 'run' || mode === 'f
 $('btnResume').addEventListener('click', () => { paused = false; hide('screen-pause'); });
 $('btnPauseBack').addEventListener('click', () => { paused = false; hide('screen-pause'); });
 $('btnQuit').addEventListener('click', () => { hide('screen-pause'); paused = false; if (run) { mode = 'end'; finishRun(); } });
-$('btnSpeed').addEventListener('click', () => { if (!run) return; run.speed = run.speed === 1 ? 2 : run.speed === 2 ? 4 : 1; save.speed = run.speed; persist(); updateHud(); });
+
+// Separate Travel Speed & Fight Speed buttons (1x / 2x / 4x, saved locally)
+$('btnTravelSpeed').addEventListener('click', () => {
+  if (!run) return;
+  run.travelSpeed = run.travelSpeed === 1 ? 2 : run.travelSpeed === 2 ? 4 : 1;
+  save.travelSpeed = run.travelSpeed;
+  persist(); updateHud();
+});
+$('btnFightSpeed').addEventListener('click', () => {
+  if (!run) return;
+  run.fightSpeed = run.fightSpeed === 1 ? 2 : run.fightSpeed === 2 ? 4 : 1;
+  save.fightSpeed = run.fightSpeed;
+  persist(); updateHud();
+});
+
+$('btnRelics').addEventListener('click', openRelics);
+$('btnRelicsBack').addEventListener('click', () => {
+  hide('screen-relics');
+  mode = run ? (run.relicsReturn || 'run') : 'menu';
+});
+$('btnStallForm').addEventListener('click', () => openFormation('stall'));
 $('btnForm').addEventListener('click', () => { if (mode === 'run') openFormation('run'); });
-$('btnFormDone').addEventListener('click', () => closeFormation());
-$('btnFormAuto').addEventListener('click', () => { D.autoFormation(run.team); layoutCrew(); formSel = -1; renderFormation(); });
-$('btnPickBack').addEventListener('click', () => { if (mode !== 'pick') return; run.pendingCard = null; mode = 'cards'; hide('screen-pick'); show('screen-cards'); });
+$('btnFormDone').addEventListener('click', closeFormation);
+$('btnFormAuto').addEventListener('click', () => { D.autoFormation(run.team); layoutCrew(); formSel = null; renderFormation(); });
+$('btnFormDismiss').addEventListener('click', dismissSelected);
+$('btnPickBack').addEventListener('click', () => {
+  if (mode !== 'pick') return;
+  run.pendingOffer = null;
+  mode = 'stall';
+  hide('screen-pick');
+  show('screen-stall');
+});
 
 let howReturn = 'menu';
 $('btnHow').addEventListener('click', () => { howReturn = 'menu'; hideAllScreens(); show('screen-how'); });
@@ -1061,39 +1182,50 @@ function checkRotate() {
 window.addEventListener('resize', checkRotate);
 checkRotate();
 
-// ---------------- Update ----------------
+// ---------------- Update (Auto-Walk + Separate Travel/Fight Speeds) ----------------
 function updateRun(dt) {
-  run.time += dt;
-  const k = 1 - Math.exp(-dt * 14);
-  run.x += (run.targetX - run.x) * k;
-  const dz = CREW_SPEED * dt;
-  const prevDist = run.dist;
-  run.z -= dz; run.dist += dz;
-  for (const s of run.stalls) {
-    if (!s.taken && s.dist >= prevDist - 0.6 && s.dist <= run.dist + 0.6 && Math.abs(run.x - s.x) < 1.85) applyStall(s);
-  }
-  if (run.dist > run.nextStallDist - 150) spawnAhead();
+  const tdt = dt * run.travelSpeed;
+  run.time += tdt;
+  const dz = CREW_SPEED * tdt;
+  run.z -= dz;
+  run.dist += dz;
+
   if (!run.monsters.length) prepareEncounter();
-  // Battle horn when monster camp comes into close view
+
+  // Market Stall stop between fights
+  if (!run.marketVisited && run.marketDist > 0 && run.dist >= run.marketDist) {
+    openMarketStall();
+    return;
+  }
+
+  // Battle horn on monster approach
   if (!run.hornPlayed && run.encounterDist - run.dist < 18) {
     run.hornPlayed = true;
     AudioFX.horn();
   }
-  // Rhythmic footsteps, armour clank, and footstep dust puffs
-  stepTimer -= dt;
+
+  // Rhythmic footsteps, armour clank, and dust puffs
+  stepTimer -= tdt;
   if (stepTimer <= 0) {
     stepTimer = 0.33;
-    const hasArmour = run.team.some(m => m.alive && (m.cls === 'knight' || m.cls === 'paladin' || m.cls === 'warlord' || m.cls === 'halberdier'));
+    const hasArmour = run.team.some(m => m.alive && D.classRoot(m.cls) === 'knight');
     AudioFX.footstep(hasArmour);
     for (const c of run.team) if (c.alive) fx.spawnDust(c.x, c.z);
   }
-  if (run.dist >= run.nextFightDist) startFight();
+
+  if (run.dist >= run.nextFightDist) {
+    if (isBossFight(run.fightNo) && !run.bossSwapped && (run.bench.length > 0 || run.team.length > 1)) {
+      openFormation('preboss');
+    } else {
+      startFight();
+    }
+    return;
+  }
   updateHud();
 }
 
 function updateFight(dt) {
-  const sp = run.speed;
-  const fdt = dt * sp;
+  const fdt = dt * run.fightSpeed;
   run.fightTime += dt;
   run.phaseT += fdt;
   if (run.phase === 'intro') {
@@ -1110,11 +1242,11 @@ function updateFight(dt) {
 // ---------------- Draw ----------------
 function drawUnits(t, dt) {
   shadows.begin();
-  for (const k in stallPools) stallPools[k].begin();
+  marketPool.begin();
 
   if (run) {
     const moving = mode === 'run';
-    const sp = mode === 'fight' ? run.speed : 1;
+    const sp = mode === 'fight' ? run.fightSpeed : run.travelSpeed;
     const roadCenter = roadX(run.dist);
 
     for (const c of run.team) {
@@ -1126,7 +1258,7 @@ function drawUnits(t, dt) {
         continue;
       }
       rig.root.visible = true;
-      const tx = roadCenter + run.x + c.ox;
+      const tx = roadCenter + c.ox;
       const tz = run.z + c.oz;
       const kk = 1 - Math.exp(-dt * 12);
       c.x += (tx - c.x) * kk;
@@ -1136,19 +1268,18 @@ function drawUnits(t, dt) {
 
       rig.setState(moving ? 'walk' : 'idle');
       rig.syncGear(c.gear);
-      rig.update(dt, sp, t);
+      rig.update(moving ? dt * Math.min(2.2, run.travelSpeed) : dt, sp, t);
       rig.root.position.set(c.x, 0, c.z + lz);
-      // KayKit models face +Z locally; rotate PI to march toward -Z
       rig.root.rotation.y = Math.PI;
       shadows.push(c.x, 0.02, c.z + lz, 0, 1.1, 1, 1.1);
     }
 
-    for (const s of run.stalls) {
-      const z = run.z - (s.dist - run.dist);
-      if (z > run.z + 20 || z < run.z - 150) continue;
-      const sc = s.taken ? 0.85 : 1;
-      const sx = roadX(s.dist) + s.x + Math.sign(s.x) * 0.6;
-      stallPools[s.kind].push(sx, 0, z, 0, sc, sc, sc, s.taken ? [0.6, 0.6, 0.6] : null);
+    // Visible Market Stall tent on the roadside between fights
+    if (run.marketDist > 0) {
+      const mz = run.z - (run.marketDist - run.dist);
+      if (mz < run.z + 18 && mz > run.z - 120) {
+        marketPool.push(roadX(run.marketDist) + 3.6, 0, mz, -Math.PI * 0.25, 1.1, 1.1, 1.1);
+      }
     }
 
     const inFightView = mode !== 'run' && mode !== 'menu';
@@ -1171,7 +1302,6 @@ function drawUnits(t, dt) {
       const mx = m.ox + campRoadX;
       const mz = base - 4.3 + m.oz + lz;
       rig.root.position.set(mx, 0, mz);
-      // Monsters face +Z toward the approaching crew
       rig.root.rotation.y = 0;
       const sr = MONSTERS[m.kind].r * 2.1;
       shadows.push(mx, 0.02, mz, 0, sr, 1, sr);
@@ -1184,11 +1314,11 @@ function drawUnits(t, dt) {
     }
   }
 
-  for (const k in stallPools) stallPools[k].end();
+  marketPool.end();
   shadows.end();
 }
 
-// HP / level / XP bars above every unit and monster
+// HP / XP bars & bottom roster
 const barPool = [];
 function getBar(i) {
   while (barPool.length <= i) {
@@ -1211,7 +1341,6 @@ function updateBars() {
       d.style.display = '';
       d.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       d.className = 'ubar' + (c.slot >= 3 ? ' back' : '');
-      d.querySelector('.lbl').textContent = D.CLASSES[c.cls].name.slice(0, 5) + ' ' + c.level;
       d.querySelector('.hp i').style.width = Math.max(0, c.hp / c.maxHp * 100) + '%';
       d.querySelector('.hp i').style.background = c.hp / c.maxHp < 0.3 ? '#f0a04a' : '#4fd15a';
       d.querySelector('.xp').style.display = '';
@@ -1271,22 +1400,16 @@ function updateCamera(dt) {
   if (inTravel) {
     const distToCamp = Math.max(0, run.encounterDist - run.dist);
     const approach = Math.max(0, Math.min(1, 1 - distToCamp / 18));
-    // Hero-height-ish camera behind crew (Ulala vibe), slow push-in toward camp
-    tX = roadX(cd + 1.5) + run.x * 0.42;
+    tX = roadX(cd + 1.5);
     tY = 5.15 - approach * 0.35;
     tZOff = 8.5 - approach * 0.85;
     tLookY = 1.85 - approach * 0.25;
     tLookZOff = -15.5;
     const roadCurve = roadX(cd + 8) - roadX(cd);
-    tRoll = Math.max(-0.04, Math.min(0.04, -(run.targetX - run.x) * 0.016 - roadCurve * 0.008));
+    tRoll = Math.max(-0.035, Math.min(0.035, -roadCurve * 0.009));
   } else if (inMenu) {
-    tX = roadX(0);
-    tY = 5.2;
-    tZOff = 8.0;
-    tLookY = 1.6;
-    tLookZOff = -12;
+    tX = roadX(0); tY = 5.2; tZOff = 8.0; tLookY = 1.6; tLookZOff = -12;
   } else if (run) {
-    // Tactical fight framing (stay cleanly underneath canopy tunnel in forest biomes)
     tX = run.fightRoadX ?? roadX(run.encounterDist);
     if (biomeIdx % 2 === 1) { tY = 7.6; tZOff = 10.6; tLookY = 1.2; }
   }
@@ -1301,10 +1424,7 @@ function updateCamera(dt) {
   const swayY = inTravel ? Math.sin(elapsed * 7.2) * 0.055 : 0;
   const swayX = inTravel ? Math.cos(elapsed * 3.6) * 0.045 : 0;
   const [shX, shY] = fx.getShakeOffset(elapsed);
-
-  const lookX = inTravel
-    ? camX + (roadX(cd + 16) - camX) * 0.45
-    : camX;
+  const lookX = inTravel ? camX + (roadX(cd + 16) - camX) * 0.45 : camX;
 
   camera.position.set(camX + swayX + shX, camY + swayY + shY, cz + camZOff);
   camera.lookAt(lookX, camLookY, cz + camLookZOff);
@@ -1340,7 +1460,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
-// ---------------- Service worker & updates ----------------
+// ---------------- Service worker ----------------
 if ('serviceWorker' in navigator && !location.search.includes('nosw')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').then((reg) => {
@@ -1376,20 +1496,22 @@ window.__cc = {
   startRun, goMenu,
   crewAlive,
   aliveMonsters: () => (run ? livingMonsters().length : 0),
-  killCrew: () => { if (run) { for (const c of run.team) { c.alive = false; } loseRun(); } },
+  killCrew: () => { if (run) { for (const c of run.team) c.alive = false; loseRun(); } },
   winFightNow: () => { if (run && mode === 'fight') { for (const m of run.monsters) m.alive = false; winFight(); } },
-  pickCard: (i) => { const el = $('cardsList').children[i]; if (el) pickCard(i, el); },
-  pickMember: (id) => { const m = id == null ? run.team[0] : memberById(id); if (m) applyPending(m); },
+  pickOffer,
+  pickMember: (id) => { const m = id == null ? run.team[0] : memberById(id); if (m) applyPendingOffer(m); },
+  pickRelic,
+  openRelics,
   chooseClass: (cls) => { const b = document.querySelector(`.class-opt[data-cls=${cls}]`); if (b && !b.disabled) b.click(); },
-  openFormation: () => openFormation('run'),
+  openFormation,
   tapSlot,
+  dismissSelected,
   closeFormation,
   selectTreeNode,
   buySelectedNode,
   setSimScale: (n) => { simScale = n; },
-  jumpToFight: (n) => { if (!run) return; run.fightNo = n; run.nextFightDist = run.dist + 6; run.monsters = []; prepareEncounter(); },
-  setTargetX: (x) => { if (run) run.targetX = x; },
-  addXp: (n) => { if (run) { D.grantXp(run.team, n, run.bonus); } },
+  jumpToFight: (n) => { if (!run) return; run.fightNo = n; run.bossSwapped = false; run.marketVisited = true; run.nextFightDist = run.dist + 5; run.monsters = []; prepareEncounter(); },
+  addXp: (n) => { if (run) { D.grantXp(run, n); for (const m of allMembers()) if (D.nextChoicesFor(m) && !run.queue.includes(m.id)) run.queue.push(m.id); } },
   D,
   renderer,
   scene,

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Crown Crew v0.4</title>
-<meta name="description" content="Crown Crew: a cartoon medieval warband roguelike. Steer your warband, win turn-based brawls, earn Crowns.">
+<title>Crown Crew v0.5</title>
+<meta name="description" content="Crown Crew: a cartoon medieval warband roguelike. Build your warband across 6 class trees, visit market stalls, collect boss relics.">
 <meta name="theme-color" content="#2b4a7a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,10 +24,12 @@
       <div class="pill" id="hudCrew">&#128101; 1/5</div>
       <div class="pill" id="hudFight">Fight 1</div>
       <div class="pill" id="hudCrowns">&#128081; 0</div>
+      <button class="pill relic-pill hidden" id="btnRelics" aria-label="Relics">&#127994; 0</button>
     </div>
     <div class="hud-side">
-      <button class="icon-btn" id="btnSpeed" aria-label="Fight speed">1x</button>
-      <button class="icon-btn" id="btnForm" aria-label="Formation">&#8645;</button>
+      <button class="icon-btn spd-btn" id="btnTravelSpeed" aria-label="Travel speed">&#127939; 1x</button>
+      <button class="icon-btn spd-btn" id="btnFightSpeed" aria-label="Fight speed">&#9876; 1x</button>
+      <button class="icon-btn" id="btnForm" aria-label="Formation & Bench">&#8645;</button>
       <button class="icon-btn" id="btnMenu" aria-label="Menu">&#9776;</button>
     </div>
     <div class="hud-buffs" id="hudBuffs"></div>
@@ -36,9 +38,9 @@
 
   <div id="screen-menu" class="screen">
     <div class="panel menu-panel">
-      <div class="logo"><span class="crown">&#128081;</span><h1>Crown Crew</h1><div class="ver">v0.4</div></div>
-      <p class="tag">Raise one peasant into a warband of five. March the king's road. Brawl the monsters.</p>
-      <div class="stats-row"><span id="menuCrowns">&#128081; 0</span><span id="menuBest">Best 0 m</span></div>
+      <div class="logo"><span class="crown">&#128081;</span><h1>Crown Crew</h1><div class="ver">v0.5</div></div>
+      <p class="tag">Raise a warband of five across six class trees. March automatically, haggle at market stalls, and claim boss relics.</p>
+      <div class="stats-row"><span id="menuCrowns">&#128081; 0</span><span id="menuBest">Best fight 0</span></div>
       <button class="btn primary big" id="btnPlay">&#9876; March!</button>
       <button class="btn" id="btnTree">&#127795; Skill Tree</button>
       <div class="row">
@@ -46,28 +48,44 @@
         <button class="btn small" id="btnCredits">Credits</button>
       </div>
       <div class="row">
-        <button class="btn small" id="btnMute">&#128266; Sound on</button>
+        <button class="btn small" id="btnMute">&#128265; Sound 65%</button>
         <button class="btn small fs-btn" id="btnFs">&#9974; Fullscreen</button>
       </div>
     </div>
   </div>
 
-  <div id="screen-cards" class="screen hidden">
+  <div id="screen-stall" class="screen hidden">
     <div class="panel cards-panel">
-      <h2 id="cardsTitle">Victory!</h2>
-      <p class="sub" id="cardsSub">Pick 1 of 3</p>
-      <div class="cards" id="cardsList"></div>
-      <button class="btn primary hidden" id="btnCardsDone">March on!</button>
+      <h2 id="stallTitle">&#127978; Market Stall</h2>
+      <p class="sub" id="stallSub">Free! Pick 2 of 4 offers (2 left)</p>
+      <div class="stall-grid" id="stallList"></div>
+      <div class="row">
+        <button class="btn small" id="btnStallForm">&#128101; Team &amp; Bench</button>
+      </div>
     </div>
   </div>
 
+  <div id="screen-relic-pick" class="screen hidden">
+    <div class="panel cards-panel">
+      <h2 id="relicTitle">&#128081; Boss Defeated!</h2>
+      <p class="sub" id="relicSub">Pick 1 of 3 class relics (+bonus Crowns)</p>
+      <div class="relic-list" id="relicPickList"></div>
+    </div>
+  </div>
+
+  <div id="screen-relics" class="screen hidden">
+    <div class="panel text-panel">
+      <div class="panel-head"><button class="btn small back" id="btnRelicsBack">&#8592; Close</button><h2>Owned Relics</h2></div>
+      <div class="scroll-body" id="ownedRelicsList"></div>
+    </div>
+  </div>
 
   <div id="screen-pick" class="screen hidden">
     <div class="panel pick-panel">
       <h2 id="pickTitle">Choose a member</h2>
       <p class="sub" id="pickSub"></p>
       <div class="pick-list" id="pickList"></div>
-      <button class="btn small back" id="btnPickBack">&#8592; Back to cards</button>
+      <button class="btn small back" id="btnPickBack">&#8592; Back</button>
     </div>
   </div>
 
@@ -81,11 +99,15 @@
 
   <div id="screen-form" class="screen hidden">
     <div class="panel form-panel">
-      <h2>Formation</h2>
+      <h2 id="formTitle">Team &amp; Bench</h2>
       <p class="sub" id="formSub">Tap a member, then another slot to swap.</p>
       <div class="form-grid" id="formGrid"></div>
-      <p class="form-note">Front row: melee monsters hit here. Back row: safe from melee, but archers aim there. Only reach, healers and the front row attack.</p>
-      <div class="row"><button class="btn small" id="btnFormAuto">Auto</button><button class="btn primary" id="btnFormDone">Done</button></div>
+      <p class="form-note">Front: melee hits here. Back: safe from melee, archers aim here. Bench earns 50% XP.</p>
+      <div class="row">
+        <button class="btn small" id="btnFormAuto">Auto</button>
+        <button class="btn small danger" id="btnFormDismiss" disabled>&#10005; Dismiss</button>
+        <button class="btn primary" id="btnFormDone">Done</button>
+      </div>
     </div>
   </div>
 
@@ -122,7 +144,7 @@
       <h2>Paused</h2>
       <button class="btn primary" id="btnResume">Resume</button>
       <div class="row">
-        <button class="btn small" id="btnPauseMute">&#128266; Sound on</button>
+        <button class="btn small" id="btnPauseMute">&#128265; Sound 65%</button>
         <button class="btn small fs-btn" id="btnPauseFs">&#9974; Fullscreen</button>
       </div>
       <button class="btn small" id="btnHow2">How to play</button>
@@ -135,14 +157,11 @@
     <div class="panel text-panel">
       <div class="panel-head"><button class="btn small back" id="btnHowBack">&#8592; Back</button><h2>How to play</h2></div>
       <div class="scroll-body">
-        <p><b>Drag</b> anywhere to steer your warband left and right. You start with one Peasant, and your warband can grow to 5.</p>
-        <p><b>Stalls:</b> steer through the Blacksmith (&#9874; +attack), the Healer's tent (&#10010; heal and revive) or the Shrine (&#10024; shield for the next fight).</p>
-        <p><b>Fights:</b> the warband stops at monsters. Everyone acts at once, then the monsters do. It's automatic; tap the speed button for 2x or 4x.</p>
-        <p><b>Levels:</b> everyone shares XP from fights. At level 5 a Peasant picks a class: Knight, Spearman, and later Monk and Berserker. At level 10 the class becomes an advanced form.</p>
-        <p><b>Formation:</b> 3 in front, 2 behind. Tap &#8645; or use the panel after rewards to swap members. Melee monsters hit the front row; Skeleton archers shoot the back. Peasants, Knights and Berserkers only attack from the front; Spearmen and Monks work from either row.</p>
-        <p><b>Counters:</b> Knights hit Goblins extra hard. Spearmen hit Trolls extra hard.</p>
-        <p><b>Rewards:</b> after each win pick 1 of 3 cards: upgrades or skills for one member, gear (sword, shield, helmet), or sometimes a new Peasant. Bosses come every 10th fight: pick 2 of 3.</p>
-        <p><b>Crowns:</b> when the warband falls you earn Crowns for distance, kills, fights and bosses. Spend them in the Skill Tree.</p>
+        <p><b>Auto-March:</b> your warband walks the winding trail automatically. Use the &#127939; Travel and &#9876; Fight speed buttons for 1x, 2x or 4x pace.</p>
+        <p><b>Market Stall:</b> between every fight, stop at a free market stall and pick 2 of 4 offers (attack buffs, heal all, gear, unit upgrades, or a new Peasant every ~3rd stall). You can also swap your active team and reserve bench at every stall.</p>
+        <p><b>Class Trees (Lv 5 / 10 / 15):</b> Peasants specialise at Lv 5 (Knight, Spearman, plus unlockable Monk, Berserker, Ranger and Mage), branch into 1 of 2 subclasses at Lv 10, and branch again at Lv 15.</p>
+        <p><b>Boss Relics:</b> bosses every 10th fight drop a 1-of-3 class relic (Common, Rare, Epic or Legendary with a special power) plus bonus Crowns. Duplicates stack! Tap &#127994; to inspect owned relics.</p>
+        <p><b>Team &amp; Bench:</b> 3 front, 2 back, plus 1–5 reserve bench slots (upgradable in the Skill Tree). Benched units earn 50% XP. You also get a swap prompt right before every boss.</p>
       </div>
     </div>
   </div>
@@ -151,13 +170,12 @@
     <div class="panel text-panel">
       <div class="panel-head"><button class="btn small back" id="btnCreditsBack">&#8592; Back</button><h2>Credits</h2></div>
       <div class="scroll-body">
-        <p><b>Crown Crew v0.4</b></p>
+        <p><b>Crown Crew v0.5</b></p>
         <p>Game design: Bradley Errock.</p>
         <p>3D models &amp; nature props: <b>KayKit Character Pack: Adventurers (1.0)</b>, <b>KayKit Character Pack: Skeletons (1.0)</b>, and <b>KayKit Medieval Hexagon Pack (1.0)</b> by <b>Kay Lousberg</b> (kaylousberg.com) — <b>CC0 1.0 Public Domain</b>.</p>
         <p>Music: <b>"Medieval: Minstrel Dance"</b> by <b>RandomMind</b> and <b>"RPG Battle Theme II"</b> by <b>CleytonKauffman</b> (OpenGameArt.org) — <b>CC0 1.0 Public Domain</b>.</p>
-        <p>Monster rigs, medieval scenery, winding road, icons and sound effects are original, built and synthesised in code for this game.</p>
+        <p>Monster rigs, meadow/canopy foliage, particles, icons and Web Audio SFX are original for this game.</p>
         <p>3D engine: <b>Three.js r160</b> (MIT licence), bundled with the game.</p>
-        <p>Inspired by the crowd-runner genre. No assets, names, code or logos from other games are used.</p>
       </div>
     </div>
   </div>
