@@ -130,6 +130,43 @@ function makeBow() {
   return g;
 }
 
+
+function makeRapier() {
+  const g = new THREE.Group();
+  const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 1.05, 5), pMat('#e8f0f8'));
+  blade.rotation.x = Math.PI / 2; blade.position.set(0, 0.06, 0.56);
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 5, 8), pMat('#f2c94c'));
+  guard.position.set(0, 0.06, 0.08);
+  g.add(blade, guard);
+  return g;
+}
+
+function makeLute() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), pMat('#c67c38'));
+  body.scale.set(0.85, 1.05, 0.55); body.position.set(0, 0.14, 0.18);
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.58, 0.05), pMat('#6e3f1a'));
+  neck.position.set(0, 0.54, 0.18);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.07, 8), pMat('#2a1506'));
+  hole.position.set(0, 0.14, 0.32);
+  g.add(body, neck, hole);
+  return g;
+}
+
+function makeCrown() {
+  const g = new THREE.Group();
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.30, 0.22, 8), pMat('#f2c94c'));
+  band.position.y = 0.34;
+  g.add(band);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.20, 4), pMat('#ffe680'));
+    sp.position.set(Math.cos(a) * 0.26, 0.52, Math.sin(a) * 0.26);
+    g.add(sp);
+  }
+  return g;
+}
+
 function makeGearBadge(kind, q) {
   const cols = ['#cd7f32', '#dbe4f0', '#f5cb42'];
   const col = cols[q] || cols[0];
@@ -286,7 +323,12 @@ export class KayKitRig {
       else if (opts.propR === 'halberd') prop = makeSpear(true);
       else if (opts.propR === 'crossbow') prop = makeCrossbow();
       else if (opts.propR === 'bow') prop = makeBow();
+      else if (opts.propR === 'rapier') prop = makeRapier();
+      else if (opts.propR === 'lute') prop = makeLute();
       if (prop) this.handR.add(prop);
+    }
+    if (opts.crown && this.headNode) {
+      this.headNode.add(makeCrown());
     }
 
     if (opts.ring) {
@@ -516,6 +558,40 @@ export function createCrewRig(cls) {
       attack: '1H_Melee_Attack_Stab',
     });
   }
+
+  if (root === 'squire') {
+    return new KayKitRig('knight', {
+      cls, scale: scale - 0.03, tint, ring: info.colour,
+      show: ['1H_Sword', 'Rectangle_Shield', ...(tier >= 2 ? ['Knight_Helmet', 'Knight_Cape'] : [])],
+      hide: ['1H_Sword', '2H_Sword', '1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Round_Shield', 'Spike_Shield', 'Knight_Helmet', 'Knight_Cape'],
+      walk: 'Walking_A', attack: '1H_Melee_Attack_Chop',
+    });
+  }
+  if (root === 'axeman') {
+    return new KayKitRig('barbarian', {
+      cls, scale: scale + 0.02, tint, ring: info.colour,
+      show: ['2H_Axe', ...(tier >= 2 ? ['Barbarian_Cape'] : []), ...(tier >= 3 ? ['Barbarian_Hat'] : [])],
+      hide: ['1H_Axe', '2H_Axe', '1H_Axe_Offhand', 'Barbarian_Round_Shield', 'Mug', 'Barbarian_Hat', 'Barbarian_Cape'],
+      walk: 'Running_A', attack: '2H_Melee_Attack_Chop',
+    });
+  }
+  if (root === 'duelist') {
+    return new KayKitRig('rogue', {
+      cls, scale, tint, ring: info.colour,
+      show: tier >= 2 ? ['Rogue_Cape'] : [],
+      hide: ['Knife', 'Knife_Offhand', '1H_Crossbow', '2H_Crossbow', 'Throwable', 'Rogue_Cape'],
+      propR: 'rapier', walk: 'Running_A', attack: '1H_Melee_Attack_Stab',
+    });
+  }
+  if (root === 'bard') {
+    return new KayKitRig('mage', {
+      cls, scale, tint, ring: info.colour,
+      show: tier >= 2 ? ['Mage_Cape'] : [],
+      hide: ['2H_Staff', '1H_Wand', 'Spellbook', 'Spellbook_open', 'Mage_Hat', 'Mage_Cape'],
+      propR: 'lute', walk: 'Walking_A', attack: '1H_Melee_Attack_Chop',
+    });
+  }
+
   // Mage tree (Pyromancer, Frost Mage, Inferno Lord, Ember Witch, Glacier Warden, Storm Caller)
   return new KayKitRig('mage', {
     cls, scale, tint, ring: info.colour,
@@ -660,6 +736,59 @@ export class MonsterRig {
       club.rotation.x = Math.PI / 2; club.position.set(0, -0.68, 0.56);
       this.armR.add(aR, club);
       this.body.add(this.armL, this.armR);
+
+    } else if (kind === 'wolf') {
+      const fur = armoured ? '#4a525e' : '#6c7580';
+      const belly = '#a8b0ba';
+      this.torso = mk(new THREE.BoxGeometry(0.46, 0.36, 0.88), fur);
+      this.torso.position.set(0, 0.44, 0);
+      this.body.add(this.torso);
+      const chest = mk(new THREE.BoxGeometry(0.42, 0.28, 0.40), belly);
+      chest.position.set(0, 0.38, 0.22);
+      this.body.add(chest);
+      this.legL = mk(new THREE.BoxGeometry(0.11, 0.34, 0.11), fur); this.legL.position.set(-0.16, 0.17, 0.28);
+      this.legR = mk(new THREE.BoxGeometry(0.11, 0.34, 0.11), fur); this.legR.position.set(0.16, 0.17, 0.28);
+      const bL = mk(new THREE.BoxGeometry(0.11, 0.34, 0.11), fur); bL.position.set(-0.16, 0.17, -0.28);
+      const bR = mk(new THREE.BoxGeometry(0.11, 0.34, 0.11), fur); bR.position.set(0.16, 0.17, -0.28);
+      const tail = mk(new THREE.ConeGeometry(0.08, 0.42, 5), fur); tail.rotation.x = -0.85; tail.position.set(0, 0.56, -0.52);
+      this.body.add(this.legL, this.legR, bL, bR, tail);
+      this.head = new THREE.Group(); this.head.position.set(0, 0.62, 0.48);
+      const skull = mk(new THREE.BoxGeometry(0.32, 0.28, 0.36), fur);
+      const snout = mk(new THREE.BoxGeometry(0.18, 0.14, 0.26), belly); snout.position.set(0, -0.04, 0.24);
+      this.head.add(skull, snout);
+      for (const s of [-1, 1]) {
+        const ear = mk(new THREE.ConeGeometry(0.07, 0.20, 4), fur); ear.position.set(s * 0.11, 0.20, -0.02);
+        const eye = mk(new THREE.BoxGeometry(0.05, 0.05, 0.04), '#ffb833'); eye.position.set(s * 0.09, 0.04, 0.18);
+        this.head.add(ear, eye);
+      }
+      this.body.add(this.head);
+      this.armL = new THREE.Group(); this.armR = new THREE.Group();
+    } else if (kind === 'wraith') {
+      const cloak = new THREE.MeshLambertMaterial({ color: '#394f78', transparent: true, opacity: 0.78 });
+      this.mats.push(cloak);
+      const robe = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.35, 7), cloak);
+      robe.position.y = 0.92;
+      this.body.add(robe);
+      this.torso = robe;
+      this.head = new THREE.Group(); this.head.position.y = 1.56;
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), cloak);
+      this.head.add(hood);
+      for (const s of [-1, 1]) {
+        const eye = mk(new THREE.BoxGeometry(0.07, 0.05, 0.05), '#66f7ff');
+        eye.position.set(s * 0.09, 0.02, 0.24);
+        this.head.add(eye);
+      }
+      this.body.add(this.head);
+      this.legL = new THREE.Group(); this.legR = new THREE.Group();
+      this.armL = new THREE.Group(); this.armR = new THREE.Group();
+      this.armR.position.set(0.36, 1.12, 0);
+      const shaft = mk(new THREE.CylinderGeometry(0.035, 0.035, 1.4, 5), '#252936');
+      shaft.rotation.x = Math.PI / 2; shaft.position.set(0, -0.1, 0.4);
+      const blade = mk(new THREE.BoxGeometry(0.06, 0.48, 0.24), '#80f5ff');
+      blade.position.set(0, 0.12, 0.95);
+      this.armR.add(shaft, blade);
+      this.body.add(this.armL, this.armR);
+
     } else {
       // Ogre Warlord Boss
       const skin = '#b84238';
@@ -765,5 +894,36 @@ export class MonsterRig {
 
 export function createMonsterRig(kind, armoured = false) {
   if (kind === 'skeleton') return createSkeletonRig(armoured);
+  if (kind === 'bandit') {
+    return new KayKitRig('rogue', {
+      cls: 'bandit', scale: 0.74, tint: '#7a4545', ring: '#d94040',
+      show: ['Knife', 'Knife_Offhand', 'Rogue_Cape'],
+      hide: ['1H_Crossbow', '2H_Crossbow', 'Throwable'],
+      walk: 'Running_A', attack: 'Dualwield_Melee_Attack_Chop',
+    });
+  }
+  if (kind === 'cultist') {
+    return new KayKitRig('mage', {
+      cls: 'cultist', scale: 0.76, tint: '#6e4599', ring: '#a64dff',
+      show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape'],
+      hide: ['1H_Wand', 'Spellbook', 'Spellbook_open'],
+      walk: 'Walking_A', attack: 'Spellcast_Shoot',
+    });
+  }
+  if (kind === 'boss_witch') {
+    return new KayKitRig('mage', {
+      cls: 'boss_witch', scale: 1.65, tint: '#68e39e', ring: '#42f59b',
+      show: ['2H_Staff', 'Mage_Hat', 'Mage_Cape', 'Spellbook_open'],
+      hide: ['1H_Wand', 'Spellbook'],
+      walk: 'Walking_A', attack: 'Spellcast_Shoot',
+    });
+  }
+  if (kind === 'boss_boneking') {
+    return new KayKitRig('skeleton', {
+      cls: 'boss_boneking', scale: 1.75, tint: '#f7e6c4', ring: '#ffd24a',
+      crown: true, propR: 'halberd',
+      walk: 'Walking_A', attack: '2H_Melee_Attack_Chop',
+    });
+  }
   return new MonsterRig(kind, armoured);
 }

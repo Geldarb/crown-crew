@@ -1,9 +1,9 @@
-// Crown Crew v0.6: data, saving/migration, 6 class trees (lvl 5/10/15), relics,
+// Crown Crew v0.7: data, saving/migration, 6 class trees (lvl 5/10/15), relics,
 // market stalls (pick 2 of 4), reserve bench, and pure battle engine (no DOM, no Three.js).
 
-export const VERSION = 'v0.6';
+export const VERSION = 'v0.7';
 export const SAVE_KEY = 'crowncrew.save.v1';
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const SKILL_MAX = 100;
 export const SKILL_GAIN = 25;
 export const MAX_TEAM = 5;
@@ -68,13 +68,51 @@ export const CLASSES = {
   infernolord:   { name: 'Inferno Lord',  root: 'mage', tier: 3, hp: 82,  atk: 23, def: 0.04, reach: true, heal: false, ranged: true, front: false, ico: '☄️', colour: '#e74c3c', desc: 'Meteor: massive firestorm hitting ALL enemies for 70% damage.' },
   emberwitch:    { name: 'Ember Witch',   root: 'mage', tier: 3, hp: 84,  atk: 22, def: 0.05, reach: true, heal: false, ranged: true, front: false, ico: '🕯️', colour: '#f39c12', desc: 'Spreading Burn: ignites foes for DoT that spreads to another on kill.' },
   glacierwarden: { name: 'Glacier Warden',root: 'mage', tier: 3, hp: 94,  atk: 20, def: 0.12, reach: true, heal: false, ranged: true, front: false, ico: '🧊', colour: '#85c1e9', desc: 'Frost Barrier: chills foe & grants +16 ice shield to the warband.' },
+
+  // Squire tree (front-row shield-bearer who guards the back row)
+  squire:         { name: 'Squire',          root: 'squire', tier: 1, next: ['shieldbearer', 'bannerman'],   hp: 76,  atk: 8,  def: 0.22, reach: false, heal: false, ranged: false, front: true, ico: '🛡️', colour: '#5dade2', desc: 'Shield-bearer: absorbs 40% of damage aimed at the back row.' },
+  shieldbearer:   { name: 'Shieldbearer',    root: 'squire', tier: 2, next: ['aegisknight', 'sentinel'],     hp: 102, atk: 11, def: 0.34, reach: false, heal: false, ranged: false, front: true, ico: '🧱', colour: '#3498db', desc: 'Stalwart Guard: absorbs 55% of back-row hits.' },
+  bannerman:      { name: 'Bannerman',       root: 'squire', tier: 2, next: ['herald', 'standardbearer'],    hp: 94,  atk: 13, def: 0.28, reach: false, heal: false, ranged: false, front: true, ico: '🚩', colour: '#85c1e9', desc: 'Guards back row & grants front allies +12% ATK.' },
+  aegisknight:    { name: 'Aegis Knight',    root: 'squire', tier: 3, hp: 128, atk: 14, def: 0.42, reach: false, heal: false, ranged: false, front: true, ico: '⚜️', colour: '#2471a3', desc: 'Absorbs 65% of back-row hits & reflects 30% dmg.' },
+  sentinel:       { name: 'Sentinel',        root: 'squire', tier: 3, hp: 118, atk: 15, def: 0.38, reach: false, heal: false, ranged: false, front: true, ico: '👁️', colour: '#5499c7', desc: 'Guards back row & grants +8 team shield each round.' },
+  herald:         { name: 'Herald',          root: 'squire', tier: 3, hp: 112, atk: 16, def: 0.32, reach: false, heal: false, ranged: false, front: true, ico: '🎺', colour: '#aed6f1', desc: 'Guards back row & boosts team ATK +18%.' },
+  standardbearer: { name: 'Standard Bearer', root: 'squire', tier: 3, hp: 116, atk: 17, def: 0.34, reach: false, heal: false, ranged: false, front: true, ico: '🏴', colour: '#2e86c1', desc: 'Guards back row, +12% team ATK & +8 shield/turn.' },
+
+  // Axeman tree (front-row cleaver hitting 2+ enemies)
+  axeman:      { name: 'Axeman',      root: 'axeman', tier: 1, next: ['executioner', 'marauder'],  hp: 70,  atk: 13, def: 0.04, reach: false, heal: false, ranged: false, front: true, ico: '🪓', colour: '#d35400', desc: 'Heavy Cleaver: hits 2 enemies every turn (100% + 75%).' },
+  executioner: { name: 'Executioner', root: 'axeman', tier: 2, next: ['headsman', 'butcher'],      hp: 90,  atk: 19, def: 0.06, reach: false, heal: false, ranged: false, front: true, ico: '⚔️', colour: '#ba4a00', desc: 'Cleaves 2 foes; +50% dmg vs enemies below 50% HP.' },
+  marauder:    { name: 'Marauder',    root: 'axeman', tier: 2, next: ['raiderking', 'juggernaut'], hp: 96,  atk: 17, def: 0.08, reach: false, heal: false, ranged: false, front: true, ico: '🔥', colour: '#e67e22', desc: 'Cleaves 2 foes & heals self 15% of damage dealt.' },
+  headsman:    { name: 'Headsman',    root: 'axeman', tier: 3, hp: 108, atk: 24, def: 0.08, reach: false, heal: false, ranged: false, front: true, ico: '💀', colour: '#a04000', desc: 'Cleaves 2 foes; +75% dmg vs wounded enemies.' },
+  butcher:     { name: 'Butcher',     root: 'axeman', tier: 3, hp: 106, atk: 22, def: 0.06, reach: false, heal: false, ranged: false, front: true, ico: '🥩', colour: '#dc7633', desc: 'Cleaves 3 foes for 85% & inflicts bleeding burns.' },
+  raiderking:  { name: 'Raider King', root: 'axeman', tier: 3, hp: 114, atk: 22, def: 0.10, reach: false, heal: false, ranged: false, front: true, ico: '👑', colour: '#f39c12', desc: 'Cleaves 3 foes & heals self 20% of damage dealt.' },
+  juggernaut:  { name: 'Juggernaut',  root: 'axeman', tier: 3, hp: 126, atk: 20, def: 0.24, reach: false, heal: false, ranged: false, front: true, ico: '🛡️', colour: '#ca6f1e', desc: 'Armoured cleaver: hits 2 foes & +10 team shield/turn.' },
+
+  // Duelist tree (fast rapier, high dodge & crit)
+  duelist:      { name: 'Duelist',       root: 'duelist', tier: 1, next: ['fencer', 'swashbuckler'],    hp: 58,  atk: 14, def: 0.04, dodge: 0.25, crit: 0.30, reach: false, heal: false, ranged: false, front: true, ico: '🤺', colour: '#e74c3c', desc: 'Swift rapier: 25% dodge & 30% crit (1.75x dmg).' },
+  fencer:       { name: 'Fencer',        root: 'duelist', tier: 2, next: ['blademaster', 'phantomblade'],hp: 76,  atk: 19, def: 0.06, dodge: 0.32, crit: 0.40, reach: false, heal: false, ranged: false, front: true, ico: '⚔️', colour: '#ec7063', desc: '32% dodge & 40% crit; strikes twice on crits.' },
+  swashbuckler: { name: 'Swashbuckler',  root: 'duelist', tier: 2, next: ['corsair', 'cavalier'],       hp: 82,  atk: 18, def: 0.08, dodge: 0.30, crit: 0.32, reach: false, heal: false, ranged: false, front: true, ico: '🏴‍☠️', colour: '#cb4335', desc: '30% dodge & counters attackers for 60% ATK on dodge.' },
+  blademaster:  { name: 'Blade Master',  root: 'duelist', tier: 3, hp: 94,  atk: 24, def: 0.08, dodge: 0.38, crit: 0.55, reach: false, heal: false, ranged: false, front: true, ico: '✨', colour: '#f1948a', desc: '38% dodge & 55% crit (2.0x dmg).' },
+  phantomblade: { name: 'Phantom Blade', root: 'duelist', tier: 3, hp: 88,  atk: 23, def: 0.06, dodge: 0.45, crit: 0.45, reach: false, heal: false, ranged: false, front: true, ico: '👻', colour: '#b03a2e', desc: '45% dodge & targets weakest foe with 45% crits.' },
+  corsair:      { name: 'Corsair',       root: 'duelist', tier: 3, hp: 98,  atk: 22, def: 0.10, dodge: 0.35, crit: 0.38, reach: false, heal: false, ranged: false, front: true, ico: '⚓', colour: '#943126', desc: '35% dodge, counters on dodge & heals 20% of crits.' },
+  cavalier:     { name: 'Cavalier',      root: 'duelist', tier: 3, hp: 102, atk: 21, def: 0.16, dodge: 0.35, crit: 0.35, reach: false, heal: false, ranged: false, front: true, ico: '🪶', colour: '#e6b0aa', desc: '35% dodge & cleaves 2 foes with flourish.' },
+
+  // Bard tree (lute-bonking support from either row, team ATK aura)
+  bard:        { name: 'Bard',        root: 'bard', tier: 1, next: ['skald', 'minstrel'],        hp: 60,  atk: 9,  def: 0.06, aura: 0.12, reach: true, heal: false, ranged: false, front: false, ico: '🪕', colour: '#16a085', desc: 'Lute support (either row): +12% team ATK aura.' },
+  skald:       { name: 'Skald',       root: 'bard', tier: 2, next: ['wardrummer', 'hypeherald'], hp: 82,  atk: 15, def: 0.10, aura: 0.18, reach: true, heal: false, ranged: false, front: false, ico: '🥁', colour: '#138d75', desc: 'War-chanter (either row): +18% team ATK aura.' },
+  minstrel:    { name: 'Minstrel',    root: 'bard', tier: 2, next: ['troubadour', 'virtuoso'],   hp: 78,  atk: 11, def: 0.10, aura: 0.15, reach: true, heal: false, ranged: false, front: false, ico: '🎶', colour: '#48c9b0', desc: '+15% team ATK aura & mends weakest ally each turn.' },
+  wardrummer:  { name: 'War Drummer', root: 'bard', tier: 3, hp: 98,  atk: 19, def: 0.14, aura: 0.25, reach: true, heal: false, ranged: false, front: false, ico: '🪘', colour: '#117a65', desc: '+25% team ATK aura & shocks 2 foes each turn.' },
+  hypeherald:  { name: 'Hype Herald', root: 'bard', tier: 3, hp: 94,  atk: 20, def: 0.12, aura: 0.28, reach: true, heal: false, ranged: false, front: false, ico: '📣', colour: '#1abc9c', desc: '+28% team ATK aura & heavy lute bonks.' },
+  troubadour:  { name: 'Troubadour',  root: 'bard', tier: 3, hp: 96,  atk: 14, def: 0.14, aura: 0.20, reach: true, heal: false, ranged: false, front: false, ico: '🎻', colour: '#76d7c4', desc: '+20% team ATK aura & heals 2 hurt allies each turn.' },
+  virtuoso:    { name: 'Virtuoso',    root: 'bard', tier: 3, hp: 94,  atk: 17, def: 0.14, aura: 0.22, reach: true, heal: false, ranged: false, front: false, ico: '🎼', colour: '#45b39d', desc: '+22% team ATK aura & sonic bonk may stun.' },
+
   stormcaller:   { name: 'Storm Caller',  root: 'mage', tier: 3, hp: 84,  atk: 22, def: 0.06, reach: true, heal: false, ranged: true, front: false, ico: '⚡', colour: '#a569bd', desc: 'Chain Lightning: arcs through up to 3 enemies for 75% damage each.' },
 };
 
-export const BASE_CLASSES = ['knight', 'spearman', 'monk', 'berserker', 'ranger', 'mage'];
+export const BASE_CLASSES = ['knight', 'spearman', 'monk', 'berserker', 'ranger', 'mage', 'squire', 'axeman', 'duelist', 'bard'];
 
 export function classPlural(cls) {
   if (cls === 'spearman') return 'Spearmen';
+  if (cls === 'axeman') return 'Axemen';
   return (CLASSES[cls]?.name || cls) + 's';
 }
 
@@ -128,6 +166,40 @@ export const CLASS_SKILLS = {
   infernolord:  { name: 'Cataclysm',        ico: '🌋', kind: 'burnAoe',  mul: 1.35, burn: 0.40, proj: 'fire', desc: 'Massive 135% firestorm to ALL foes & heavy burn.' },
   emberwitch:   { name: 'Cinder Plague',    ico: '🕯️', kind: 'burnCleave', targets: 3, mul: 1.05, burn: 0.45, proj: 'fire', desc: 'Strikes 3 foes (105%) with spreading burns.' },
   glacierwarden:{ name: 'Permafrost',       ico: '🧊', kind: 'freezeShield', mul: 0.85, freezes: 1, shield: 30, proj: 'ice', desc: 'Hits ALL (85%), freezes 1, & +30 team shield.' },
+
+  // Squire tree
+  squire:         { name: 'Guard Stance',     ico: '🛡️', kind: 'shieldAoe',  shield: 22, targets: 1, mul: 1.15, desc: '+22 team shield & strikes front foe (115%).' },
+  shieldbearer:   { name: 'Phalanx Cover',    ico: '🧱', kind: 'shieldStun', shield: 32, stuns: 1, mul: 1.05, desc: '+32 team shield & stuns a front enemy.' },
+  bannerman:      { name: 'Rallying Banner',  ico: '🚩', kind: 'teamHeal',   healPct: 0.14, shield: 20, desc: '+20 team shield & heals team 14% HP.' },
+  aegisknight:    { name: 'Unbreakable Wall', ico: '⚜️', kind: 'shieldHeal', shield: 48, healPct: 0.22, desc: '+48 team shield & mends self 22% HP.' },
+  sentinel:       { name: 'Vigilant Counter', ico: '👁️', kind: 'shieldAoe',  shield: 34, targets: 2, mul: 1.18, desc: '+34 team shield & strikes 2 foes (118%).' },
+  herald:         { name: 'Trumpet of Dawn',  ico: '🎺', kind: 'cleaveHeal', targets: 2, mul: 1.25, healPct: 0.20, desc: 'Heals team 20% HP & strikes 2 foes (125%).' },
+  standardbearer: { name: 'Royal Charge',     ico: '🏴', kind: 'shieldAoe',  shield: 26, targets: 3, mul: 1.08, desc: '+26 team shield & strikes 3 foes (108%).' },
+  // Axeman tree
+  axeman:         { name: 'Twin Cleave',      ico: '🪓', kind: 'cleave',     targets: 2, mul: 1.35, desc: 'Heavy cleave hitting 2 foes for 135% each.' },
+  executioner:    { name: 'Guillotine',       ico: '⚔️', kind: 'dive',       mul: 2.10, splash: 0.90, desc: 'Brutal 210% chop & 90% splash.' },
+  marauder:       { name: 'Raider Swing',     ico: '🔥', kind: 'lifesteal',  targets: 3, mul: 1.10, ls: 0.30, desc: 'Cleaves 3 foes (110%) & drains 30% as HP.' },
+  headsman:       { name: 'Final Verdict',    ico: '💀', kind: 'weakest',    mul: 2.55, desc: 'Lethal 255% execute on the weakest enemy.' },
+  butcher:        { name: 'Bloody Harvest',   ico: '🥩', kind: 'burnAoe',    mul: 1.05, burn: 0.38, desc: 'Cleaves ALL enemies (105%) with heavy bleed.' },
+  raiderking:     { name: 'Pillage Storm',    ico: '👑', kind: 'aoeSelfHeal',mul: 1.18, healPct: 0.18, desc: 'Hits ALL foes (118%) & heals self 18% HP.' },
+  juggernaut:     { name: 'Shatterquake',     ico: '🛡️', kind: 'pierceStun', targets: 3, mul: 1.25, desc: 'Smashes 3 foes (125%) & stuns the first.' },
+  // Duelist tree
+  duelist:        { name: 'Riposte',          ico: '🤺', kind: 'shieldAoe',  shield: 12, targets: 1, mul: 1.85, desc: 'Swift 185% crit lunge & +12 shield.' },
+  fencer:         { name: 'Flèche',           ico: '⚔️', kind: 'multi',      hits: 3, mul: 0.95, desc: '3 rapid rapier thrusts (95% each).' },
+  swashbuckler:   { name: 'Daring Flourish',  ico: '🏴‍☠️', kind: 'shieldAoe',  shield: 16, targets: 2, mul: 1.35, desc: 'Strikes 2 foes (135%) & +16 shield.' },
+  blademaster:    { name: 'Thousand Cuts',    ico: '✨', kind: 'multi',      hits: 4, mul: 0.90, desc: '4 dazzling thrusts (90% each).' },
+  phantomblade:   { name: 'Shadow Lunge',     ico: '👻', kind: 'weakest',    mul: 2.50, desc: '250% lethal strike on weakest enemy.' },
+  corsair:        { name: 'Broadside Slash',  ico: '⚓', kind: 'lifesteal',  targets: 3, mul: 1.15, ls: 0.35, desc: 'Cleaves 3 foes (115%) & drains 35% HP.' },
+  cavalier:       { name: 'Grand En Garde',   ico: '🪶', kind: 'shieldAoe',  shield: 30, targets: 2, mul: 1.45, desc: '+30 team shield & hits 2 foes (145%).' },
+  // Bard tree
+  bard:           { name: 'Battle Ballad',    ico: '🪕', kind: 'hitHeal',    mul: 1.15, healPct: 0.14, healCount: 5, desc: 'Bonks a foe (115%) & heals team 14% HP.' },
+  skald:          { name: 'War Anthem',       ico: '🥁', kind: 'shieldAoe',  shield: 20, targets: 2, mul: 1.22, desc: 'Strikes 2 foes (122%) & +20 team shield.' },
+  minstrel:       { name: 'Soothing Aria',    ico: '🎶', kind: 'teamHeal',   healPct: 0.22, shield: 16, desc: 'Heals entire team 22% HP & +16 shield.' },
+  wardrummer:     { name: 'Thunderous March', ico: '🪘', kind: 'shieldAoe',  shield: 24, targets: 5, mul: 1.05, desc: 'Hits ALL foes (105%) & +24 team shield.' },
+  hypeherald:     { name: 'Encore Finale',    ico: '📣', kind: 'cleaveHeal', targets: 3, mul: 1.22, healPct: 0.15, desc: 'Hits 3 foes (122%) & heals team 15% HP.' },
+  troubadour:     { name: 'Golden Melody',    ico: '🎻', kind: 'teamHeal',   healPct: 0.26, shield: 24, desc: 'Heals entire team 26% HP & +24 shield.' },
+  virtuoso:       { name: 'Crescendo',        ico: '🎼', kind: 'freezeShield', mul: 0.98, freezes: 1, shield: 20, desc: 'Sonic blast hits ALL (98%), stuns 1 & +20 shield.' },
+
   stormcaller:  { name: 'Thunderstorm',     ico: '⚡', kind: 'cleave',   targets: 4, mul: 1.25, proj: 'bolt', desc: 'Chains lightning through 4 foes for 125% each.' },
 };
 for (const k of Object.keys(CLASSES)) CLASSES[k].skill = CLASS_SKILLS[k] || CLASS_SKILLS.peasant;
@@ -143,11 +215,23 @@ export function nextChoicesFor(m) {
 }
 
 export const MONSTERS = {
-  goblin:   { name: 'Goblin',          hp: 12,  atk: 2.5, swarm: true, r: 0.45 },
-  troll:    { name: 'Troll',           hp: 60,  atk: 9,   big: true,   r: 1.0 },
-  skeleton: { name: 'Skeleton Archer', hp: 16,  atk: 5,   ranged: true, r: 0.5 },
-  boss:     { name: 'Ogre Warlord',    hp: 580, atk: 14,  boss: true, big: true, r: 2.2 },
+  goblin:        { name: 'Goblin',          hp: 12,  atk: 2.5, swarm: true, r: 0.45 },
+  troll:         { name: 'Troll',           hp: 60,  atk: 9,   big: true,   r: 1.0 },
+  skeleton:      { name: 'Skeleton Archer', hp: 16,  atk: 5,   ranged: true, r: 0.5 },
+  wolf:          { name: 'Dire Wolf',       hp: 15,  atk: 4.2, fast: true, swarm: true, r: 0.55 },
+  bandit:        { name: 'Highway Bandit',  hp: 26,  atk: 5.4, dodge: 0.28, r: 0.52 },
+  cultist:       { name: 'Dark Cultist',    hp: 28,  atk: 4.0, support: true, r: 0.55 },
+  wraith:        { name: 'Dread Wraith',    hp: 34,  atk: 6.4, dodge: 0.35, drain: true, r: 0.60 },
+  boss:          { name: 'Ogre Warlord',    hp: 580, atk: 14,  boss: true, big: true, r: 2.2 },
+  boss_witch:    { name: 'Forest Witch',    hp: 540, atk: 13,  boss: true, big: true, r: 1.8 },
+  boss_boneking: { name: 'Bone King',       hp: 620, atk: 15,  boss: true, big: true, r: 2.0 },
 };
+
+export function isBossKind(k) { return k === 'boss' || k === 'boss_witch' || k === 'boss_boneking'; }
+export function bossKindForAct(act) {
+  const m = act % 3;
+  return m === 0 ? 'boss' : m === 1 ? 'boss_witch' : 'boss_boneking';
+}
 
 export const BIOMES = [
   { name: 'Lush Meadow Trail', skyTop: '#2f95f0', skyMid: '#86d6ff', skyHor: '#fff4d1', fog: '#c8e8fa', fogNear: 42, fogFar: 175, ground: '#5db840', road: '#c8a86b', roadEdge: '#7d8a45', sun: '#fff6d6', sunInt: 1.85, hemiSky: '#e4f5ff', hemiGnd: '#4f7d36', hemiInt: 1.1, mtn1: '#6a9ec4', mtn2: '#4f82ab', grass: '#44a834', rayColor: '#fff4b8', hasVillagers: true, torches: false },
@@ -192,6 +276,10 @@ const LEGENDARY_SPECIALS = {
   monk:      { name: 'Chalice of Dawn',     ico: '🏆', stat: 'hp',  special: 'monkRevive',    specialText: 'Revive 1 fallen ally at 30% HP each fight.' },
   berserker: { name: 'Furybrand Horn',      ico: '📯', stat: 'atk', special: 'zerkLifesteal', specialText: 'Berserkers gain +20% lifesteal.' },
   ranger:    { name: 'Eagle-Eye Quiver',    ico: '🏹', stat: 'atk', special: 'rangerExtra',   specialText: 'Rangers fire an extra arrow for 60% dmg.' },
+  squire:    { name: 'Banner of the Guard', ico: '🚩', stat: 'hp',  special: 'squireGuard',   specialText: 'Squires grant +20 team shield each fight.' },
+  axeman:    { name: 'Cleaver of Giants',   ico: '🪓', stat: 'atk', special: 'axeCleave',     specialText: 'Axemen deal +25% cleave splash damage.' },
+  duelist:   { name: 'Gilded Rapier',       ico: '🤺', stat: 'atk', special: 'duelistDodge',  specialText: 'Duelists gain +15% dodge chance.' },
+  bard:      { name: 'Golden Lute',         ico: '🪕', stat: 'atk', special: 'bardAura',      specialText: 'Bards add +10% extra team ATK aura.' },
   mage:      { name: "Archmage's Prism",    ico: '💎', stat: 'atk', special: 'mageBurn',      specialText: 'Mage spells burn targets each round.' },
 };
 
@@ -201,6 +289,10 @@ const RELIC_NAMES = {
   monk:      { hp: 'Prayer Beads',     atk: 'Sanctified Bell',  ico: '📿' },
   berserker: { hp: 'Wolf Pelt',        atk: 'Blood Whetstone',  ico: '🪓' },
   ranger:    { hp: 'Forest Cloak',     atk: 'Fletcher Feather', ico: '🏹' },
+  squire:    { hp: 'Buckler Crest',    atk: 'Page Pennant',     ico: '🛡️' },
+  axeman:    { hp: 'Iron Pauldron',    atk: 'Notched Greataxe', ico: '🪓' },
+  duelist:   { hp: 'Silk Doublet',     atk: 'Silver Foil',      ico: '🤺' },
+  bard:      { hp: 'Velvet Cap',       atk: 'Tuned Strings',    ico: '🪕' },
   mage:      { hp: 'Runed Amulet',     atk: 'Arcane Focus',     ico: '🔮' },
 };
 
@@ -317,6 +409,10 @@ export const TREE = [
   { id: 'str2',       name: 'Warband Strength II', icon: '⚔️', col: 0, row: 7, max: 5, base: 70,  req: ['berserker'], stat: 'str',        per: 0.07, desc: '+7% damage per level.' },
   { id: 'berserker',  name: 'Berserker Class',     icon: '🪓', col: 1, row: 7, max: 1, base: 200, req: ['monk'],      unit: true, achievement: 'boss1',    desc: 'Lets Peasants choose Berserker at level 5.' },
   { id: 'hp2',        name: 'Warband Health II',   icon: '💖', col: 2, row: 7, max: 5, base: 70,  req: ['berserker'], stat: 'hp',         per: 0.07, desc: '+7% HP per level.' },
+  { id: 'squire',     name: 'Squire Class',        icon: '🛡️', col: 0, row: 8, max: 1, base: 75,  req: ['fortify'],   unit: true, achievement: 'fights10', desc: 'Lets Peasants choose Squire (guards back row) at level 5.' },
+  { id: 'axeman',     name: 'Axeman Class',        icon: '🪓', col: 1, row: 8, max: 1, base: 90,  req: ['str1'],      unit: true, achievement: 'kills50',  desc: 'Lets Peasants choose Axeman (cleaves 2 foes) at level 5.' },
+  { id: 'bard',       name: 'Bard Class',          icon: '🪕', col: 2, row: 8, max: 1, base: 100, req: ['crowns'],    unit: true, achievement: 'runs3',    desc: 'Lets Peasants choose Bard (lute support + ATK aura) at level 5.' },
+  { id: 'duelist',    name: 'Duelist Class',       icon: '🤺', col: 1, row: 9, max: 1, base: 125, req: ['xp'],        unit: true, achievement: 'fights15', desc: 'Lets Peasants choose Duelist (high dodge & crit) at level 5.' },
 ];
 
 export const ACH_TEXT = {
@@ -325,6 +421,10 @@ export const ACH_TEXT = {
   boss2: 'beat the second boss',
   fights20: 'win 20 fights total',
   kills100: 'slay 100 monsters total',
+  fights10: 'win 10 fights total',
+  fights15: 'win 15 fights total',
+  kills50: 'slay 50 monsters total',
+  runs3: 'complete 3 runs',
 };
 
 export function nodeCost(node, level) {
@@ -445,7 +545,7 @@ export function buyNode(save, id) {
 }
 
 export function bonuses(save) {
-  const b = { str: 1, hp: 1, xp: 1, stall: 1, crowns: 1, startLevel: 1, companion: 0, quality: 0, bench: 1, relicLuck: 0, haggler: 0, warChest: 0, secondWind: 0, fortify: 0, bossSlayer: 0, monk: false, berserker: false, ranger: false, mage: false };
+  const b = { str: 1, hp: 1, xp: 1, stall: 1, crowns: 1, startLevel: 1, companion: 0, quality: 0, bench: 1, relicLuck: 0, haggler: 0, warChest: 0, secondWind: 0, fortify: 0, bossSlayer: 0, monk: false, berserker: false, ranger: false, mage: false, squire: false, axeman: false, duelist: false, bard: false };
   for (const n of TREE) {
     const l = levelOf(save, n.id);
     if (!l) continue;
@@ -462,6 +562,10 @@ export function availableClasses(bonus) {
   if (bonus.berserker) out.push('berserker');
   if (bonus.ranger) out.push('ranger');
   if (bonus.mage) out.push('mage');
+  if (bonus.squire) out.push('squire');
+  if (bonus.axeman) out.push('axeman');
+  if (bonus.duelist) out.push('duelist');
+  if (bonus.bard) out.push('bard');
   return out;
 }
 
@@ -469,7 +573,7 @@ export function availableClasses(bonus) {
 export function actOf(fightNo) { return Math.floor((fightNo - 1) / 10); }
 export function isBossFight(fightNo) { return fightNo % 10 === 0; }
 
-export const DIFF = { hpPer: 0.255, atkPer: 0.155, hpAct: 0.52, atkAct: 0.38, late: 1.05, lateFrom: 10 };
+export const DIFF = { hpPer: 0.235, atkPer: 0.142, hpAct: 0.52, atkAct: 0.38, late: 1.05, lateFrom: 10 };
 
 export function enemyScale(fightNo) {
   const act = actOf(fightNo);
@@ -486,9 +590,14 @@ export function encounterFor(fightNo, rng = Math.random) {
   const list = [];
   const act = actOf(fightNo);
   if (isBossFight(fightNo)) {
-    list.push('boss');
-    const adds = 2 + act;
-    for (let i = 0; i < adds; i++) list.push(i % 2 ? 'skeleton' : 'goblin');
+    const bk = bossKindForAct(act);
+    list.push(bk);
+    const adds = 2 + Math.min(2, act);
+    for (let i = 0; i < adds; i++) {
+      if (bk === 'boss_witch') list.push(i % 2 ? 'cultist' : 'wolf');
+      else if (bk === 'boss_boneking') list.push(i % 2 ? 'wraith' : 'skeleton');
+      else list.push(i % 2 ? 'skeleton' : 'goblin');
+    }
     return list;
   }
   const inAct = ((fightNo - 1) % 10) + 1;
@@ -496,13 +605,32 @@ export function encounterFor(fightNo, rng = Math.random) {
   for (let i = 0; i < total; i++) {
     const r = rng();
     let kind = 'goblin';
-    if (fightNo >= 4 && r > 0.8) kind = 'troll';
-    else if (fightNo >= 3 && r > 0.62 && r <= 0.8) kind = 'skeleton';
-    if (kind === 'troll' && list.filter(k => k === 'troll').length >= 1 + act) kind = 'goblin';
+    if (act === 0) {
+      if (fightNo >= 4 && r > 0.82) kind = 'troll';
+      else if (fightNo >= 6 && r > 0.68) kind = 'bandit';
+      else if (fightNo >= 3 && r > 0.52) kind = 'skeleton';
+      else if (fightNo >= 2 && r > 0.34) kind = 'wolf';
+    } else if (act === 1) {
+      // Dark Forest: wolves, cultists, bandits, trolls, wraiths
+      if (r > 0.84) kind = 'troll';
+      else if (r > 0.68) kind = 'cultist';
+      else if (r > 0.50) kind = 'wraith';
+      else if (r > 0.30) kind = 'bandit';
+      else kind = 'wolf';
+    } else {
+      // Haunted / Dusk / Highlands: wraiths, cultists, skeletons, bandits, trolls
+      if (r > 0.82) kind = 'troll';
+      else if (r > 0.64) kind = 'wraith';
+      else if (r > 0.46) kind = 'cultist';
+      else if (r > 0.28) kind = 'bandit';
+      else kind = 'skeleton';
+    }
+    if (kind === 'troll' && list.filter(k => k === 'troll').length >= 1 + act) kind = act === 0 ? 'goblin' : 'wolf';
+    if (kind === 'cultist' && list.filter(k => k === 'cultist').length >= 2) kind = 'bandit';
     list.push(kind);
   }
   if (fightNo >= 5 && !list.includes('troll') && rng() < 0.5) list[list.length - 1] = 'troll';
-  if (fightNo >= 3 && !list.includes('skeleton')) list[0] = 'skeleton';
+  if (fightNo >= 3 && act === 0 && !list.includes('skeleton')) list[0] = 'skeleton';
   return list;
 }
 
@@ -667,8 +795,8 @@ export function makeMonsters(fightNo, rng) {
   const armoured = actOf(fightNo) >= 1;
   return kinds.map((k, i) => {
     const m = MONSTERS[k];
-    const hp = m.hp * sc.hp * (armoured && k !== 'boss' ? 1.3 : 1);
-    return { kind: k, hp, maxHp: hp, atk: m.atk * sc.atk * (armoured && k !== 'boss' ? 1.15 : 1), alive: true, armoured: armoured && k !== 'boss', enraged: false, marked: false, snared: false, burn: 0, idx: i };
+    const hp = m.hp * sc.hp * (armoured && !isBossKind(k) ? 1.3 : 1);
+    return { kind: k, hp, maxHp: hp, atk: m.atk * sc.atk * (armoured && !isBossKind(k) ? 1.15 : 1), alive: true, armoured: armoured && !isBossKind(k), enraged: false, marked: false, snared: false, burn: 0, idx: i };
   });
 }
 
@@ -680,6 +808,10 @@ export function startFightRelics(state) {
     m.skillCharge = Math.min(50, m.skillCharge || 0);
     if (!m.alive) continue;
     const rb = relicBonusesFor(state.relics, m.cls);
+    if (rb.specials.has('squireGuard')) {
+      state.shield = (state.shield || 0) + 20;
+      events.push({ type: 'absorb', target: m, amt: 20 });
+    }
     if (rb.specials.has('knightShield')) {
       state.shield = (state.shield || 0) + 35;
       events.push({ type: 'absorb', target: m, amt: 35 });
@@ -721,12 +853,20 @@ function pickMonsterFor(m, mons, rng) {
 }
 
 function hitMonster(state, m, t, dmg, events, proj = null) {
+  // Bandit & Wraith dodge check
+  const monDodge = MONSTERS[t.kind]?.dodge || 0;
+  if (monDodge > 0 && Math.random() < monDodge) {
+    events.push({ type: 'dodge', target: t, side: 'enemy' });
+    return 0;
+  }
   const root = classRoot(m.cls);
   if (root === 'knight' && MONSTERS[t.kind].swarm) dmg *= 1.5;
   if (root === 'spearman' && MONSTERS[t.kind].big) dmg *= 1.6;
-  if (m.cls === 'inquisitor' && (t.kind === 'skeleton' || t.kind === 'boss')) dmg *= 1.8;
-  if (m.cls === 'dragoon' && t.kind === 'boss') dmg *= 1.25;
-  if (t.kind === 'boss' && state.bonus?.bossSlayer) dmg *= (1 + state.bonus.bossSlayer);
+  if (m.cls === 'inquisitor' && (t.kind === 'skeleton' || isBossKind(t.kind))) dmg *= 1.8;
+  if (m.cls === 'dragoon' && isBossKind(t.kind)) dmg *= 1.25;
+  if (isBossKind(t.kind) && state.bonus?.bossSlayer) dmg *= (1 + state.bonus.bossSlayer);
+  if (m.cls === 'executioner' && t.hp < t.maxHp * 0.5) dmg *= 1.5;
+  if (m.cls === 'headsman' && t.hp < t.maxHp * 0.5) dmg *= 1.75;
   if (t.marked) dmg *= 1.3;
   t.hp -= dmg; t.hit = 1;
   const killed = t.hp <= 0 && t.alive;
@@ -876,6 +1016,17 @@ export function crewTurn(state, rng) {
   const team = state.team;
   const mons = state.monsters;
   const hasWarchief = team.some(u => u.alive && u.cls === 'warchief');
+  let teamAura = 1 + (hasWarchief ? 0.15 : 0);
+  for (const u of team) {
+    if (!u.alive) continue;
+    const uc = CLASSES[u.cls];
+    if (uc?.aura) {
+      teamAura += uc.aura;
+      if (relicBonusesFor(state.relics, u.cls).specials.has('bardAura')) teamAura += 0.10;
+    }
+    if (u.cls === 'bannerman' || u.cls === 'standardbearer') teamAura += 0.12;
+    if (u.cls === 'herald') teamAura += 0.18;
+  }
 
   for (const m of team) {
     if (!m.alive) continue;
@@ -886,7 +1037,7 @@ export function crewTurn(state, rng) {
       if (m.skillCharge >= SKILL_MAX) {
         m.skillCharge = 0;
         m.acted = 1;
-        let skBase = m.atk * (state.atkBuff || 1) * (hasWarchief ? 1.15 : 1) * (0.92 + rng() * 0.16);
+        let skBase = m.atk * (state.atkBuff || 1) * teamAura * (0.92 + rng() * 0.16);
         if (m.cls === 'bloodrager' || m.cls === 'ravager') skBase *= (1 + (1 - m.hp / m.maxHp) * 0.75);
         kills += fireUnitSkill(state, m, skBase, events, rng);
         continue;
@@ -1006,6 +1157,8 @@ export function crewTurn(state, rng) {
       events.push({ type: 'heal', src: m.id, target: m, amt });
     }
     if (m.cls === 'bulwark') { state.shield = (state.shield || 0) + 10; }
+    if (m.cls === 'sentinel' || m.cls === 'standardbearer') { state.shield = (state.shield || 0) + 8; }
+    if (m.cls === 'juggernaut') { state.shield = (state.shield || 0) + 10; }
   }
   for (const foe of living(mons)) {
     if (foe.burn > 0) {
@@ -1020,12 +1173,57 @@ export function crewTurn(state, rng) {
   }
 
   state.kills = (state.kills || 0) + kills;
-  const boss = mons.find(x => x.kind === 'boss');
-  if (boss && boss.alive && !boss.enraged && boss.hp <= boss.maxHp * 0.5) { boss.enraged = true; events.push({ type: 'enrage', target: boss }); }
+  const boss = mons.find(x => isBossKind(x.kind));
+  if (boss && boss.alive && !boss.enraged && boss.hp <= boss.maxHp * 0.5) {
+    boss.enraged = true;
+    const sc = enemyScale(state.fightNo || 10);
+    if (boss.kind === 'boss_witch') {
+      // Phase 2: Forest Witch summons 2 Wolves & curses warband ATK!
+      state.atkBuff = Math.max(0.75, +(state.atkBuff * 0.85).toFixed(2));
+      for (let s = 0; s < 2; s++) {
+        const w = MONSTERS.wolf;
+        mons.push({ kind: 'wolf', hp: w.hp * sc.hp, maxHp: w.hp * sc.hp, atk: w.atk * sc.atk, alive: true, armoured: false, enraged: false, marked: false, snared: false, burn: 0, idx: mons.length, ox: (s === 0 ? -1.8 : 1.8), oz: 0.4, anim: 0, lunge: 0, hit: 0 });
+      }
+      events.push({ type: 'enrage', target: boss, msg: '🧙‍♀️ Forest Witch summons Wolves & curses you!' });
+    } else if (boss.kind === 'boss_boneking') {
+      // Phase 2: Bone King raises 2 Skeleton Archers & powers up!
+      boss.atk *= 1.15;
+      for (let s = 0; s < 2; s++) {
+        const sk = MONSTERS.skeleton;
+        mons.push({ kind: 'skeleton', hp: sk.hp * sc.hp, maxHp: sk.hp * sc.hp, atk: sk.atk * sc.atk, alive: true, armoured: true, enraged: false, marked: false, snared: false, burn: 0, idx: mons.length, ox: (s === 0 ? -1.8 : 1.8), oz: 0.4, anim: 0, lunge: 0, hit: 0 });
+      }
+      events.push({ type: 'enrage', target: boss, msg: '💀 Bone King raises Skeletons from the grave!' });
+    } else {
+      events.push({ type: 'enrage', target: boss, msg: '😡 The Ogre Warlord is ENRAGED!' });
+    }
+  }
   return { events, kills };
 }
 
 export function damageMember(state, c, dmg, events, src) {
+  const cc = CLASSES[c.cls];
+  // Duelist dodge check
+  const rb = relicBonusesFor(state.relics, c.cls);
+  const dodge = (cc?.dodge || 0) + (rb.specials.has('duelistDodge') ? 0.15 : 0);
+  if (dodge > 0 && Math.random() < dodge) {
+    events.push({ type: 'dodge', target: c, side: 'crew' });
+    if ((c.cls === 'swashbuckler' || c.cls === 'corsair') && src && src.alive) {
+      const counterDmg = c.atk * 0.6;
+      src.hp -= counterDmg; if (src.hp <= 0) src.alive = false;
+      events.push({ type: 'hit', src: c.id, target: src, dmg: counterDmg, killed: !src.alive });
+    }
+    return false;
+  }
+  // Squire guards back-row units (absorbs 40% / 55% / 65% of damage aimed at back row!)
+  if (rowOf(c) === 1) {
+    const squire = teamAlive(state.team).find(u => rowOf(u) === 0 && classRoot(u.cls) === 'squire');
+    if (squire) {
+      const share = squire.cls === 'aegisknight' ? 0.65 : squire.cls === 'shieldbearer' ? 0.55 : 0.40;
+      const redirected = dmg * share;
+      dmg -= redirected;
+      damageMember(state, squire, redirected, events, src);
+    }
+  }
   const raw = dmg;
   if (rowOf(c) === 0 && state.bonus?.fortify) dmg *= (1 - Math.min(0.4, state.bonus.fortify));
   dmg *= (1 - c.def);
@@ -1047,6 +1245,7 @@ export function damageMember(state, c, dmg, events, src) {
   if (src && src.alive) {
     let refl = c.skills.includes('thorns') ? 3 : 0;
     if (c.cls === 'warden') refl += raw * 0.35;
+    if (c.cls === 'aegisknight') refl += raw * 0.30;
     if (refl > 0) {
       src.hp -= refl;
       if (src.hp <= 0) { src.alive = false; state.kills = (state.kills || 0) + 1; events.push({ type: 'thorns', target: src, killed: true }); }
@@ -1076,20 +1275,49 @@ export function monsterTurn(state, rng) {
       continue;
     }
     mon.acted = 1;
-    if (mon.kind === 'boss') {
+    if (isBossKind(mon.kind)) {
       const alive = teamAlive(state.team);
       const front = alive.filter(c => rowOf(c) === 0);
       const targets = mon.enraged ? alive : (front.length ? front : alive);
       for (const c of targets) {
-        const dmg = mon.atk * (mon.enraged ? 1.35 : 1) * (rowOf(c) === 1 && mon.enraged ? 0.7 : 1) * (0.9 + rng() * 0.2);
+        const dmg = mon.atk * (mon.enraged ? 1.32 : 1) * (rowOf(c) === 1 && mon.enraged ? 0.7 : 1) * (0.9 + rng() * 0.2);
         damageMember(state, c, dmg, events, mon);
       }
       continue;
     }
+    // Cultist heals & buffs another hurt living monster!
+    if (mon.kind === 'cultist') {
+      const allies = living(state.monsters).filter(x => x !== mon);
+      if (allies.length) {
+        const hurt = allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        const amt = Math.min(hurt.maxHp - hurt.hp, hurt.maxHp * 0.18);
+        hurt.hp += amt;
+        hurt.atk = +(hurt.atk * 1.12).toFixed(2);
+        events.push({ type: 'monBuff', src: mon, target: hurt, amt });
+        continue;
+      }
+    }
     const pool = monsterTargets(state, mon);
     if (!pool.length) break;
+    if (mon.kind === 'wolf') {
+      // Fast Wolf strikes twice for 60% dmg each!
+      for (let h = 0; h < 2; h++) {
+        const p2 = monsterTargets(state, mon);
+        if (!p2.length) break;
+        const t = p2[Math.floor(rng() * p2.length)];
+        damageMember(state, t, mon.atk * 0.60 * (0.9 + rng() * 0.2), events, mon);
+      }
+      continue;
+    }
     const t = pool[Math.floor(rng() * pool.length)];
-    damageMember(state, t, mon.atk * (0.9 + rng() * 0.2), events, mon);
+    const hitDmg = mon.atk * (0.9 + rng() * 0.2);
+    if (mon.kind === 'bandit' && state.shield > 0) {
+      state.shield = Math.max(0, state.shield - 8);
+    }
+    damageMember(state, t, hitDmg, events, mon);
+    if (mon.kind === 'wraith' && mon.alive && mon.hp < mon.maxHp) {
+      mon.hp = Math.min(mon.maxHp, mon.hp + hitDmg * 0.40);
+    }
   }
   state.round = (state.round || 0) + 1;
   return { events };

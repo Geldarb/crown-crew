@@ -1,4 +1,4 @@
-// Crown Crew v0.6 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
+// Crown Crew v0.7 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
 // boss relics (4 rarities + Legendary specials), reserve bench & dismiss, 6 full 3-tier class trees.
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
@@ -134,7 +134,8 @@ function getCrewRig(c) {
 function getMonsterRig(m) {
   const ready = isModelsReady();
   let entry = monsterRigs.get(m);
-  if (!entry || (!entry.builtReady && ready && m.kind === 'skeleton')) {
+  const usesModel = m.kind === 'skeleton' || m.kind === 'bandit' || m.kind === 'cultist' || m.kind === 'boss_witch' || m.kind === 'boss_boneking';
+  if (!entry || (!entry.builtReady && ready && usesModel)) {
     if (entry) { scene.remove(entry.rig.root); entry.rig.dispose(); }
     const rig = createMonsterRig(m.kind, !!m.armoured);
     scene.add(rig.root);
@@ -245,9 +246,9 @@ function memberById(id) { return allMembers().find(m => m.id === id); }
 function prepareEncounter() {
   clearMonsterRigs();
   const mons = D.makeMonsters(run.fightNo, rng);
-  const boss = mons.find(m => m.kind === 'boss');
-  const others = mons.filter(m => m.kind !== 'boss');
-  const rank = { goblin: 0, troll: 1, skeleton: 2 };
+  const boss = mons.find(m => D.isBossKind(m.kind));
+  const others = mons.filter(m => !D.isBossKind(m.kind));
+  const rank = { goblin: 0, wolf: 0, bandit: 1, troll: 1, skeleton: 2, cultist: 2, wraith: 2 };
   others.sort((a, b) => rank[a.kind] - rank[b.kind]);
   const cols = Math.max(1, Math.min(5, others.length));
   others.forEach((m, i) => {
@@ -317,7 +318,7 @@ function startFight() {
   AudioFX.setMusicMode('battle');
   const startEv = D.startFightRelics(run);
   if (startEv.length) showEvents(startEv);
-  if (isBossFight(run.fightNo)) { banner('⚔️ BOSS: Ogre Warlord!', 1.6); AudioFX.boss(); }
+  if (isBossFight(run.fightNo)) { const bk = run.monsters.find(m => D.isBossKind(m.kind)); banner('⚔️ BOSS: ' + (bk ? MONSTERS[bk.kind].name : 'Boss') + '!', 1.6); AudioFX.boss(); }
   else { if (!run.hornPlayed) { run.hornPlayed = true; AudioFX.horn(); } banner('Fight ' + run.fightNo, 0.85); }
   updateHud();
 }
@@ -362,26 +363,27 @@ function showEvents(events) {
         else mr.triggerHit(sp);
       }
       const [x, z] = monsterPos(e.target);
-      const hy = e.target.kind === 'boss' ? 2.4 : e.target.kind === 'troll' ? 1.6 : 1.05;
+      const isB = D.isBossKind(e.target.kind);
+      const hy = isB ? 2.4 : e.target.kind === 'troll' ? 1.6 : 1.05;
       if (e.proj && src) {
         fx.spawnProjectile(src.x, 1.35, src.z, x, hy, z, e.proj);
         if (e.proj === 'arrow') AudioFX.arrow();
         else AudioFX.spell(e.proj);
       }
-      const big = e.dmg >= 14 || e.target.kind === 'boss' || !e.target.alive;
+      const big = e.dmg >= 14 || isB || !e.target.alive;
       fx.spawnSparks(x, hy, z, !e.target.alive ? '#ffec70' : '#ffd24a', big ? 8 : 4);
       fx.spawnBonk(x, hy, z, big);
       AudioFX.bonk(big);
-      if (big) { fx.triggerHitStop(0.042); fx.addShake(e.target.kind === 'boss' ? 0.24 : 0.14); }
+      if (big) { fx.triggerHitStop(0.042); fx.addShake(isB ? 0.24 : 0.14); }
       if (!e.target.alive) {
         AudioFX.death();
-        if (e.target.kind === 'boss') {
+        if (isB) {
           fx.triggerBossSlowMo();
           fx.spawnSparks(x, hy + 0.5, z, '#fff5a8', 18);
           AudioFX.horn();
         }
       }
-      floatText('-' + Math.max(1, Math.round(e.dmg)), x, e.target.kind === 'boss' ? 4.2 : e.target.kind === 'troll' ? 2.8 : 1.9, z, 'dmg-enemy');
+      floatText('-' + Math.max(1, Math.round(e.dmg)), x, isB ? 4.2 : e.target.kind === 'troll' ? 2.8 : 1.9, z, 'dmg-enemy');
     } else if (e.type === 'hurt') {
       if (e.src) {
         e.src.lunge = 1;
@@ -395,7 +397,7 @@ function showEvents(events) {
         else cr.triggerHit(sp);
       }
       if (e.dmg >= 0.5) {
-        const big = e.dmg >= 12 || (e.src && e.src.kind === 'boss');
+        const big = e.dmg >= 12 || (e.src && D.isBossKind(e.src.kind));
         fx.spawnSparks(c.x, 1.1, c.z, '#ff8b6b', big ? 7 : 4);
         fx.spawnBonk(c.x, 1.1, c.z, big);
         if (big) fx.addShake(0.18);
@@ -417,11 +419,17 @@ function showEvents(events) {
       }
       const c = e.target;
       if (e.amt >= 0.5) floatText('+' + Math.max(1, Math.round(e.amt)), c.x, 2.2, c.z, 'heal');
+    } else if (e.type === 'dodge') {
+      if (e.side === 'crew') floatText('💨 Dodge!', e.target.x, 2.2, e.target.z, 'buff');
+      else { const [x, z] = monsterPos(e.target); floatText('💨 Miss!', x, 2.0, z, 'idle'); }
+    } else if (e.type === 'monBuff') {
+      const [x, z] = monsterPos(e.target);
+      floatText('🔮 +ATK/HP', x, 2.2, z, 'dmg-crew');
     } else if (e.type === 'enrage') {
-      const boss = run.monsters.find(m => m.kind === 'boss');
+      const boss = e.target || run.monsters.find(m => D.isBossKind(m.kind));
       const mr = boss ? monsterRigs.get(boss)?.rig : null;
       if (mr) mr.enraged = true;
-      banner('😡 The Warlord is ENRAGED!', 1.5);
+      banner(e.msg || '😡 Boss Phase 2!', 1.7);
       AudioFX.boss();
     } else if (e.type === 'idle') {
       const src = memberById(e.src);
@@ -467,6 +475,9 @@ function winFight() {
   }
   if (run.fightNo >= 8 && !save.ach.fight8) { save.ach.fight8 = true; banner('🙏 Achievement: Monk class unlocked in Skill Tree!', 2.0); }
   if (save.totalFights >= 20 && !save.ach.fights20) { save.ach.fights20 = true; banner('🏹 Achievement: Ranger class unlocked in Skill Tree!', 2.0); }
+  if (save.totalFights >= 10 && !save.ach.fights10) { save.ach.fights10 = true; banner('🛡️ Achievement: Squire class unlocked in Skill Tree!', 2.0); }
+  if (save.totalFights >= 15 && !save.ach.fights15) { save.ach.fights15 = true; banner('🤺 Achievement: Duelist class unlocked in Skill Tree!', 2.0); }
+  if (save.totalKills >= 50 && !save.ach.kills50) { save.ach.kills50 = true; banner('🪓 Achievement: Axeman class unlocked in Skill Tree!', 2.0); }
   if (save.totalKills >= 100 && !save.ach.kills100) { save.ach.kills100 = true; banner('🔮 Achievement: Mage class unlocked in Skill Tree!', 2.0); }
   persist();
 
@@ -908,6 +919,7 @@ function finishRun() {
   const res = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses }, run.bonus.crowns);
   save.crowns += res.total;
   save.runs++;
+  if (save.runs >= 3 && !save.ach.runs3) save.ach.runs3 = true;
   const newBest = Math.floor(run.dist) > (save.best || 0);
   save.best = Math.max(save.best || 0, Math.floor(run.dist));
   save.bestFight = Math.max(save.bestFight || 0, run.fightsWon);
@@ -1391,14 +1403,15 @@ function updateBars() {
     const campRoadX = inFightView ? (run.fightRoadX ?? roadX(run.encounterDist)) : roadX(run.encounterDist);
     for (const m of run.monsters) {
       if (!m.alive) continue;
-      const h = m.kind === 'boss' ? 4.2 : m.kind === 'troll' ? 2.6 : 1.9;
+      const isB = D.isBossKind(m.kind);
+      const h = isB ? 4.2 : m.kind === 'troll' ? 2.6 : 1.9;
       const [x, y, pz] = project(m.ox + campRoadX, h, base - 4.3 + m.oz);
       if (pz > 1) continue;
       const d = getBar(i++);
       d.style.display = '';
       d.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-      d.className = 'ubar foe' + (m.kind === 'boss' ? ' boss' : '');
-      d.querySelector('.lbl').textContent = m.kind === 'boss' ? 'Ogre Warlord' + (m.enraged ? ' 😡' : '') : '';
+      d.className = 'ubar foe' + (isB ? ' boss' : '');
+      d.querySelector('.lbl').textContent = isB ? MONSTERS[m.kind].name + (m.enraged ? ' ⚡' : '') : '';
       d.querySelector('.hp i').style.width = Math.max(0, m.hp / m.maxHp * 100) + '%';
       d.querySelector('.sk').style.display = 'none';
       d.querySelector('.xp').style.display = 'none';

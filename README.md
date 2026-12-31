@@ -1,17 +1,17 @@
-# Crown Crew (v0.6)
+# Crown Crew (v0.7)
 
 A cartoon medieval 3D warband roguelike for phone browsers, designed by Bradley Errock.
 
 - **Live game:** https://crown-crew.onrender.com
 - **Run locally:** `npm start` (serves `./public` on port 8000)
 
-## What's in v0.6 (Systems Redesign)
+## What's in v0.7 (Systems Redesign)
 - **Auto-walk & dual speed controls:** Crew marches automatically along the winding trail with separate saved **Travel Speed** (1x/2x/4x) and **Fight Speed** (1x/2x/4x) buttons.
 - **Market Stall between every fight:** Free 4-offer market stall (pick 2) with attack buffs, heal all, gear, unit upgrades, and Peasant recruits every ~3rd stall — replacing post-fight card screens. Swap team & bench right at every stall.
 - **Boss Relics:** Bosses drop a 1-of-3 class-specific relic (Common / Rare / Epic / Legendary with special Legendary powers) plus bonus Crowns. Duplicates stack, owned relics show in the HUD, and the new **Relic Hunter** skill-tree node raises rare+ odds.
 - **Reserve Bench & Team Management:** Max 5 active (3 front, 2 back) + 1–5 reserve bench slots (upgradable via **Reserve Bench** in the Skill Tree). Benched units earn 50% XP. Includes a Dismiss button, full-roster replacement picker, and a pre-boss swap prompt.
 - **6 Full 3-Tier Class Trees (Lv 5 / 10 / 15):** Knight, Spearman, Monk, Berserker, plus new back-row ranged **Ranger** and **Mage** (43 distinct classes total with branching subclasses, abilities, tooltips, and ranged projectiles).
-- **Safe Save Migration:** Migrates v0.4 saves cleanly to v0.6 (preserving Crowns & valid upgrades, migrating speed settings, refunding any removed node).
+- **Safe Save Migration:** Migrates v0.4 saves cleanly to v0.7 (preserving Crowns & valid upgrades, migrating speed settings, refunding any removed node).
 
 ## Credits & Licences (all CC0 1.0 / MIT)
 - **KayKit Character Pack: Adventurers (1.0)**, **Skeletons (1.0)**, and **Medieval Hexagon Pack (1.0)** by Kay Lousberg (https://www.kaylousberg.com) — **CC0 1.0 Public Domain**.
