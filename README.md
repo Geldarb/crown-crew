@@ -1,9 +1,15 @@
-# Crown Crew (v0.9)
+# Crown Crew (v0.9.1)
 
 A cartoon medieval 3D warband roguelike for phone browsers, designed by Bradley Errock.
 
 - **Live game:** https://crown-crew.onrender.com
 - **Run locally:** `npm start` (serves `./public` on port 8000)
+
+## What's in v0.9.1
+- Speed controls on every in-game menu.
+- Readable member cards, formatted numbers and detailed unit views.
+- Gear keeps its rarity and affixes when equipped.
+- Current runs save automatically; continue or abandon from the main menu.
 
 ## What's in v0.9 (Systems Redesign)
 - **Auto-walk & dual speed controls:** Crew marches automatically along the winding trail with separate saved **Travel Speed** (1x/2x/4x) and **Fight Speed** (1x/2x/4x) buttons.

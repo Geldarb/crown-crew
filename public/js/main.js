@@ -1,4 +1,4 @@
-// Crown Crew v0.9 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
+// Crown Crew v0.9.1 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
 // boss relics (4 rarities + Legendary specials), reserve bench & dismiss, 6 full 3-tier class trees.
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
@@ -17,12 +17,17 @@ const params = new URLSearchParams(location.search);
 const SEED = params.get('seed');
 
 function makeRng(seed) {
-  let a = seed >>> 0;
-  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const initial = seed >>> 0;
+  let a = initial;
+  const f = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  f.seed = initial;
+  f.getState = () => a >>> 0;
+  return f;
 }
-let rng = SEED ? makeRng(+SEED) : Math.random;
+const randomSeed = () => (Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0;
+let rng = makeRng(SEED ? +SEED : randomSeed());
 
-const store = (() => { try { const s = window.localStorage; s.getItem('x'); return s; } catch (e) { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; } })();
+const store = (() => { try { const s = window.localStorage; s.getItem('x'); return s; } catch (e) { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; } })();
 let save = loadSave(store);
 const persist = () => writeSave(store, save);
 
@@ -221,6 +226,8 @@ function newRun() {
     relicsReturn: 'run',
   };
   run.crew = run.team;
+  run.uid = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  Object.defineProperty(run, 'battleRng', { value: () => rng(), enumerable: false, configurable: true });
   run.team.push(decorate(D.makeMember(1, b.startLevel, b, run.relics)));
   if (rng() < b.companion) run.team.push(decorate(D.makeMember(0, 1, b, run.relics)));
   for (const m of run.team) if (D.nextChoicesFor(m)) run.queue.push(m.id);
@@ -314,6 +321,8 @@ const INTRO_TIME = 0.28;
 
 function startFight() {
   mode = 'fight';
+  fightCheckpoint = buildRunSnapshot('fight-start');
+  saveCurrentRun();
   run.phase = 'intro'; run.phaseT = 0; run.round = 0;
   run.fightTime = 0;
   run.fightStart = performance.now();
@@ -470,6 +479,7 @@ function checkFightEnd() {
 }
 
 function winFight() {
+  fightCheckpoint = null;
   run.fightsWon++;
   run.lastFightSecs = (performance.now() - run.fightStart) / 1000;
   save.totalFights = (save.totalFights || 0) + 1;
@@ -515,7 +525,7 @@ function winFight() {
   } else if (elite && rng() < eliteRelicOdds) {
     showRelicPick(false);
   } else {
-    processQueue(() => marchToNextStall(false));
+    processQueue('next');
   }
 }
 
@@ -528,11 +538,11 @@ function loseRun() {
 
 // ---------------- Boss Relic Pick (1 of 3) & Owned Relics Modal ----------------
 let relicWasBoss = true;
-function showRelicPick(wasBoss = true) {
+function showRelicPick(wasBoss = true, restore = false) {
   relicWasBoss = wasBoss;
   mode = 'relic';
   $('relicTitle').textContent = wasBoss ? '👑 Boss Defeated!' : '☠️ Elite Relic Drop!';
-  run.relicChoices = D.makeRelicChoices(run, rng);
+  if (!restore) run.relicChoices = D.makeRelicChoices(run, rng);
   const list = $('relicPickList');
   list.innerHTML = '';
   run.relicChoices.forEach((r, i) => {
@@ -556,7 +566,7 @@ function pickRelic(i) {
   banner(`${r.ico} Claimed ${r.name}!`, 1.5);
   hide('screen-relic-pick');
   updateHud();
-  processQueue(() => marchToNextStall(relicWasBoss));
+  processQueue(relicWasBoss ? 'nextBoss' : 'next');
 }
 
 function openRelics() {
@@ -682,7 +692,7 @@ function finishOfferPick(i) {
   updateHud();
   if (run.picksLeft <= 0) {
     hide('screen-stall');
-    processQueue(() => { mode = 'run'; hideAllScreens(); updateHud(); });
+    processQueue('travel');
   } else {
     mode = 'stall';
     renderMarketStall();
@@ -691,28 +701,177 @@ function finishOfferPick(i) {
   }
 }
 
+const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-GB');
+const pct = n => Math.round((Number(n) || 0) * 100) + '%';
+function gearInfo(k, it) {
+  const rarity = D.GEAR_RARITIES[it?.rarity] || D.GEAR_RARITIES.common;
+  const tier = D.GEAR_TIERS[it?.q] || D.GEAR_TIERS[0];
+  return { rarity, name: tier.name + ' ' + D.GEAR[k].name, ico: D.GEAR[k].ico };
+}
+function gearChip(k, it) {
+  const g = gearInfo(k, it);
+  return `<span class="gear-chip" style="color:${g.rarity.colour};border-color:${g.rarity.colour}">${g.ico} ${g.name} (${g.rarity.name})</span>`;
+}
 function gearText(m) {
-  const g = [];
-  for (const k of ['sword', 'shield', 'helmet']) {
-    const it = m.gear[k];
-    if (!it) continue;
-    const tName = (D.GEAR_TIERS[it.q] || D.GEAR_TIERS[0]).name[0];
-    const rDot = it.rarity === 'legendary' ? '★' : it.rarity === 'epic' ? '◆' : it.rarity === 'rare' ? '●' : '';
-    g.push(D.GEAR[k].ico + tName + rDot);
-  }
-  return g.join(' ');
+  return ['sword', 'shield', 'helmet'].map(k => {
+    const it = m.gear?.[k];
+    return it ? k + it.q + (it.rarity || '') : '';
+  }).join(',');
+}
+function memberLocation(m, isBench = run?.bench.includes(m)) {
+  return isBench ? 'Bench' : (m.slot < 3 ? 'Front' : 'Back');
+}
+function memberTitle(m, isBench) {
+  const c = D.CLASSES[m.cls];
+  return `${c.ico} ${c.name} · Lv ${fmt(m.level)} · ${memberLocation(m, isBench)}${m.alive ? '' : ' · Fallen'}`;
+}
+function hpNumber(m) {
+  return m.alive ? Math.min(m.maxHp, Math.max(0, Math.ceil(m.hp))) : 0;
+}
+function unitCardHTML(m, extra = '', isBench = run?.bench.includes(m), action = '') {
+  const c = D.CLASSES[m.cls];
+  const ratio = m.alive ? Math.max(0, Math.min(100, m.hp / Math.max(1, m.maxHp) * 100)) : 0;
+  const gear = ['sword', 'shield', 'helmet'].filter(k => m.gear?.[k]).map(k => gearChip(k, m.gear[k])).join('');
+  const passives = (m.skills || []).filter(k => D.SKILLS[k]).map(k => `<span class="gear-chip passive-chip">${D.SKILLS[k].ico} ${D.SKILLS[k].name}</span>`).join('');
+  return `<div class="pn">${memberTitle(m, isBench)}</div>
+    <div class="uc-stats">
+      <div class="pbar" aria-label="Health"><i style="width:${ratio}%"></i><span>HP ${fmt(hpNumber(m))} / ${fmt(m.maxHp)}</span></div>
+      <div class="uc-combat"><span>⚔️ ATK <b>${fmt(m.atk)}</b></span><span>🛡️ DEF <b>${pct(m.def)}</b></span>${action}</div>
+    </div>
+    <div class="uc-gear">${gear || '<span class="uc-none">No gear</span>'}${passives}</div>
+    ${c.skill ? `<div class="pd uc-skill"><b>⚡ ${c.skill.name}</b>: ${c.skill.desc}</div>` : ''}${extra}`;
+}
+function attachUnitInspect(el, getId, choose = null) {
+  let timer = null, x0 = 0, y0 = 0, moved = false, held = false;
+  const cancel = () => { if (timer) clearTimeout(timer); timer = null; };
+  el.addEventListener('pointerdown', e => {
+    cancel(); moved = false; held = false; x0 = e.clientX; y0 = e.clientY;
+    if (e.target.closest('.uc-choose')) return;
+    timer = setTimeout(() => {
+      timer = null; held = true;
+      const id = getId();
+      if (id != null) openUnitDetail(id);
+    }, 480);
+  });
+  el.addEventListener('pointermove', e => {
+    if (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10) { moved = true; cancel(); }
+  });
+  el.addEventListener('pointerup', cancel);
+  el.addEventListener('pointercancel', () => { cancel(); moved = true; });
+  el.addEventListener('pointerleave', cancel);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  el.addEventListener('click', e => {
+    if (held) { held = false; e.stopImmediatePropagation(); e.preventDefault(); return; }
+    const btn = e.target.closest('.uc-choose');
+    if (btn) {
+      e.stopImmediatePropagation();
+      if (choose && !btn.disabled) choose();
+      return;
+    }
+    if (moved && e.detail !== 0) { moved = false; e.stopImmediatePropagation(); return; }
+    const id = getId();
+    if (id != null) { e.stopImmediatePropagation(); openUnitDetail(id); }
+  }, true);
+}
+function memberRow(m, extra, isBench = false, canChoose = true) {
+  const b = document.createElement('div');
+  b.className = 'pick unit-card' + (m.alive ? '' : ' down') + (canChoose ? '' : ' unavailable');
+  b.dataset.id = m.id;
+  b.tabIndex = 0;
+  b.setAttribute('role', 'group');
+  const label = run.pickMode === 'replace' ? 'Replace' : (run.pendingOffer?.kind === 'gear' ? 'Equip' : 'Choose');
+  const action = `<button type="button" class="uc-choose"${canChoose ? '' : ' disabled'}>${label}</button>`;
+  b.innerHTML = unitCardHTML(m, extra, isBench, action);
+  attachUnitInspect(b, () => m.id, canChoose ? () => applyPendingOffer(m) : null);
+  b.addEventListener('keydown', e => {
+    if (e.target === b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openUnitDetail(m.id); }
+  });
+  return b;
 }
 
-function memberRow(m, extra, isBench = false) {
+let detailState = null;
+function openUnitDetail(id) {
+  if (!run) return;
+  const m = memberById(id);
+  if (!m) return;
   const c = D.CLASSES[m.cls];
-  const b = document.createElement('button');
-  b.className = 'pick' + (m.alive ? '' : ' down');
-  b.dataset.id = m.id;
-  const skills = m.skills.map(s => D.SKILLS[s].ico).join('');
-  const loc = isBench ? 'bench' : (m.slot < 3 ? 'front' : 'back');
-  const sk = c.skill ? `<div class="pd">⚡ ${c.skill.name}: ${c.skill.desc}</div>` : '';
-  b.innerHTML = `<div class="pi">${c.ico}</div><div class="pg"><div class="pn">${c.name} · Lv ${m.level} (${loc})${m.alive ? '' : ' · fallen'}</div><div class="pd">HP ${Math.ceil(m.hp)}/${m.maxHp} · ATK ${m.atk.toFixed(1)} · DEF ${Math.round(m.def * 100)}% ${gearText(m)} ${skills}</div><div class="pbar"><i style="width:${Math.max(0, m.hp / m.maxHp * 100)}%"></i></div>${sk}${extra || ''}</div>`;
-  return b;
+  const rb = D.relicBonusesFor(run.relics, m.cls);
+  const mb = D.masteryBonusesFor(save, m.cls);
+  const root = D.classRoot(m.cls);
+  const mastery = save.mastery?.[root] || { xp: 0, rank: 0 };
+  const nextMastery = D.MASTERY_RANKS[mastery.rank];
+  const af = k => D.gearAffixSum(m, k);
+  let crit = 0;
+  if (m.cls === 'marksman') crit += 0.30;
+  if (m.cls === 'sniper') crit = 1;
+  if (m.cls === 'ravager') crit += 0.25;
+  if (rb.specials.has('spearCrit')) crit += 0.30;
+  crit = Math.min(1, crit + af('crit'));
+  const dodge = Math.min(0.65, (c.dodge || 0) + (rb.specials.has('duelistDodge') ? 0.15 : 0) + af('dodge'));
+  const ls = (m.cls === 'wildheart' ? 0.30 : 0) + (rb.specials.has('zerkLifesteal') ? 0.20 : 0) + (run.bonus.ksMight ? 0.10 : 0) + af('lifesteal');
+  const charge = D.SKILL_GAIN + (run.bonus.ksFaith ? 8 : 0) + mb.charge + af('charge');
+  const stats = [
+    ['Health', fmt(hpNumber(m)) + ' / ' + fmt(m.maxHp)],
+    ['Attack', fmt(m.atk)],
+    ['With warband buff', fmt(m.atk * (run.atkBuff || 1))],
+    ['Defence', pct(m.def)],
+    ['Critical chance', pct(crit)],
+    ['Dodge', pct(dodge)],
+    ['Lifesteal', pct(ls)],
+    ['Thorns', fmt(af('thorns')) + (m.skills.includes('thorns') ? ' + Thorns' : '')],
+    ['Level XP', m.level >= D.MAX_LEVEL ? 'Max level' : fmt(m.xp) + ' / ' + fmt(D.xpNeeded(m.level))],
+    ['Skill charge', fmt(m.skillCharge || 0) + ' / ' + fmt(D.SKILL_MAX)],
+    ['Charge per turn', '+' + fmt(charge)],
+    ['Upgrade base stats', '+' + fmt(m.bonusAtk) + ' ATK, +' + fmt(m.bonusHp) + ' HP'],
+    ['Damage dealt', fmt(m.stats?.dealt)],
+    ['Damage taken', fmt(m.stats?.taken)],
+    ['Kills', fmt(m.stats?.kills)],
+    ['Team shield', fmt(run.shield)],
+  ];
+  const gear = ['sword', 'shield', 'helmet'].map(k => {
+    const it = m.gear[k];
+    if (!it) return `<div class="ud-item"><span class="uc-none">${D.GEAR[k].ico} ${D.GEAR[k].name}: empty</span></div>`;
+    const value = k === 'shield' ? '+' + pct(it.val) + ' DEF' : '+' + fmt(it.val) + (k === 'sword' ? ' base ATK' : ' base HP');
+    const affixes = it.affixes?.length ? it.affixes.map(a => '<div class="ud-affix">• ' + (a.text || D.GEAR_AFFIXES[a.id]?.fmt(a.val) || '') + '</div>').join('') : '<div class="ud-affix">No affixes</div>';
+    return `<div class="ud-item">${gearChip(k, it)} <b>${value}</b>${affixes}</div>`;
+  }).join('');
+  const relics = run.relics.filter(r => r.cls === root);
+  const relicHTML = relics.length ? relics.map(r => {
+    const rr = D.RELIC_RARITIES[r.rarity] || D.RELIC_RARITIES.common;
+    return `<div class="ud-item"><b style="color:${rr.colour}">${r.ico} ${r.name} (${rr.name})</b><div>${r.desc}</div></div>`;
+  }).join('') : '<div class="uc-none">No relics affect this unit.</div>';
+  const passives = (m.skills || []).filter(k => D.SKILLS[k]).map(k => `<div class="ud-item"><b>${D.SKILLS[k].ico} ${D.SKILLS[k].name}</b>: ${D.SKILLS[k].desc}</div>`).join('');
+  const masteryHTML = D.BASE_CLASSES.includes(root)
+    ? `<b>${D.CLASSES[root].name} · Rank ${fmt(mastery.rank)} / ${D.MASTERY_RANKS.length}</b><div>${fmt(mastery.xp)} XP${nextMastery ? ' · next rank at ' + fmt(nextMastery.xp) + ' XP' : ' · maximum rank'}</div><div>Mastery bonuses: +${pct(mb.hp - 1)} HP, +${pct(mb.atk - 1)} ATK, +${pct(mb.skillPow - 1)} skill power, +${fmt(mb.charge)} charge</div>`
+    : 'Choose a class at level 5 to build mastery.';
+  $('unitTitle').textContent = c.name + ' details';
+  $('unitBody').innerHTML = `
+    <div class="pn ud-name">${memberTitle(m)}</div>
+    <p>${c.desc || ''}</p>
+    <section><h3>Stats</h3><div class="ud-grid">${stats.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div></section>
+    <section><h3>Gear</h3>${gear}</section>
+    <section><h3>Relics</h3>${relicHTML}</section>
+    <section><h3>Skill</h3><div class="ud-item"><b>⚡ ${c.skill.name}</b><div>${c.skill.desc}</div></div>
+      ${passives ? '<h3 class="ud-subhead">Passives</h3>' + passives : '<div class="uc-none">No passive skills learned.</div>'}</section>
+    <section><h3>Mastery</h3><div class="ud-item">${masteryHTML}</div></section>`;
+  $('unitBody').scrollTop = 0;
+  const action = $('btnUnitChoose');
+  const picking = mode === 'pick' && !!run.pendingOffer;
+  action.classList.toggle('hidden', !picking);
+  if (picking) {
+    const o = run.pendingOffer;
+    action.disabled = o.kind === 'skill' && m.skills.includes(o.skill);
+    action.textContent = action.disabled ? 'Already knows this' : run.pickMode === 'replace' ? 'Replace ' + c.name : (o.kind === 'gear' ? 'Equip on ' : 'Choose ') + c.name;
+  }
+  if (!detailState) detailState = { wasPaused: paused };
+  detailState.id = id;
+  paused = true;
+  show('screen-unit');
+}
+function closeUnitDetail() {
+  hide('screen-unit');
+  if (detailState) paused = detailState.wasPaused;
+  detailState = null;
 }
 
 function showPickMember(o, isReplace) {
@@ -720,10 +879,10 @@ function showPickMember(o, isReplace) {
   hideAllScreens();
   if (isReplace) {
     $('pickTitle').textContent = 'Team & Bench Full!';
-    $('pickSub').textContent = 'Choose who leaves to make room for the new Peasant.';
+    $('pickSub').textContent = 'Who leaves to make room for the new Peasant? Tap a card for details.';
   } else {
     $('pickTitle').textContent = o.kind === 'gear' ? 'Equip ' + o.title : o.title;
-    $('pickSub').textContent = 'Choose a member. ' + o.sub;
+    $('pickSub').textContent = o.sub + '. Tap or hold a card for details.';
   }
   const list = $('pickList');
   list.innerHTML = '';
@@ -735,11 +894,13 @@ function showPickMember(o, isReplace) {
     list.appendChild(hdr);
     for (const m of arr) {
       let extra = '';
-      if (!isReplace && o.kind === 'gear' && m.gear[o.gear]) extra = `<div class="pd">Has ${D.QUALITY[m.gear[o.gear].q].name} ${D.GEAR[o.gear].name}</div>`;
-      if (!isReplace && o.kind === 'skill' && m.skills.includes(o.skill)) extra = '<div class="pd">Already knows this</div>';
-      const b = memberRow(m, extra, isBench);
-      if (!isReplace && o.kind === 'skill' && m.skills.includes(o.skill)) b.disabled = true;
-      b.addEventListener('click', () => applyPendingOffer(m));
+      const known = !isReplace && o.kind === 'skill' && m.skills.includes(o.skill);
+      if (!isReplace && o.kind === 'gear' && m.gear[o.gear]) {
+        const g = gearInfo(o.gear, m.gear[o.gear]);
+        extra = '<div class="pd uc-replace">Replaces ' + g.name + ' (' + g.rarity.name + ')</div>';
+      }
+      if (known) extra = '<div class="pd uc-replace">Already knows this</div>';
+      const b = memberRow(m, extra, isBench, !known);
       list.appendChild(b);
     }
   };
@@ -762,8 +923,18 @@ function applyPendingOffer(m) {
 
 // ---------------- 3-Tier Class Tree Picker (Lv 5 / Lv 10 / Lv 15) ----------------
 let queueDoneCb = null;
+function runQueueFlow(key) {
+  if (key === 'next') return marchToNextStall(false);
+  if (key === 'nextBoss') return marchToNextStall(true);
+  if (key === 'start' && run.bonus.warChest > 0) return openMarketStall(1, '🧰 War Chest');
+  mode = 'run'; hideAllScreens(); updateHud();
+}
 function processQueue(onDone) {
-  if (onDone) queueDoneCb = onDone;
+  if (typeof onDone === 'string') {
+    run.afterQueue = onDone;
+    queueDoneCb = () => runQueueFlow(onDone);
+  } else if (onDone) queueDoneCb = onDone;
+  run.activeClassId = null;
   while (run.queue.length) {
     const id = run.queue.shift();
     const m = memberById(id);
@@ -771,18 +942,25 @@ function processQueue(onDone) {
   }
   const cb = queueDoneCb;
   queueDoneCb = null;
+  run.afterQueue = null;
   if (cb) cb();
+  scheduleRunSave();
 }
 
 function showClassChoice(m) {
   mode = 'class';
+  run.activeClassId = m.id;
   hideAllScreens();
   const choices = D.nextChoicesFor(m);
   const isBase = m.cls === 'peasant';
   const avail = isBase ? D.availableClasses(run.bonus) : choices;
   const tierLbl = isBase ? 'Level 5! Choose a Class' : (D.CLASSES[m.cls].tier === 1 ? 'Level 10! Choose a Subclass' : 'Level 15! Master Specialisation');
   $('classTitle').textContent = tierLbl;
-  $('classSub').textContent = `${D.CLASSES[m.cls].ico} ${D.CLASSES[m.cls].name} (Lv ${m.level}) is ready to promote.`;
+  $('classSub').textContent = memberTitle(m) + ' is ready to promote. ';
+  const inspectBtn = document.createElement('button');
+  inspectBtn.type = 'button'; inspectBtn.className = 'class-unit-btn'; inspectBtn.textContent = 'View unit';
+  $('classSub').appendChild(inspectBtn);
+  attachUnitInspect(inspectBtn, () => m.id);
   const list = $('classList');
   list.innerHTML = '';
   for (const cls of choices) {
@@ -797,7 +975,7 @@ function showClassChoice(m) {
     b.dataset.cls = cls;
     b.disabled = !ok;
     b.style.borderColor = ok ? c.colour : '#7a6a55';
-    b.innerHTML = `<div class="ci">${c.ico}</div><div class="cn">${c.name}</div><div class="cd">${ok ? c.desc : lockMsg}</div><div class="cskill">⚡ <b>${c.skill.name}</b>: ${c.skill.desc}</div><div class="cstats">HP ${c.hp} · ATK ${c.atk} · DEF ${Math.round(c.def * 100)}%</div>`;
+    b.innerHTML = `<div class="ci">${c.ico}</div><div class="cn">${c.name}</div><div class="cd">${ok ? c.desc : lockMsg}</div><div class="cskill">⚡ <b>${c.skill.name}</b>: ${c.skill.desc}</div><div class="cstats">Base HP ${fmt(c.hp)} · ATK ${fmt(c.atk)} · DEF ${pct(c.def)}</div>`;
     b.addEventListener('click', () => chooseClass(m, cls));
     list.appendChild(b);
   }
@@ -850,7 +1028,7 @@ function renderFormation() {
       b.className = 'slot' + (m ? ' filled' : '') + (isSel ? ' sel' : '') + (m && !m.alive ? ' down' : '');
       b.dataset.slot = s;
       b.innerHTML = m
-        ? `<div class="si">${D.CLASSES[m.cls].ico}</div><div class="sn">${D.CLASSES[m.cls].name}</div><div class="sl">Lv ${m.level} · ${Math.ceil(m.hp)}/${m.maxHp}</div>`
+        ? `<div class="si">${D.CLASSES[m.cls].ico}</div><div class="sn">${D.CLASSES[m.cls].name}</div><div class="sl">Lv ${fmt(m.level)}<br>HP ${fmt(hpNumber(m))}/${fmt(m.maxHp)}</div>`
         : '<div class="sl">Empty</div>';
       b.addEventListener('click', () => tapSlot({ kind: 'active', slot: s }));
       row.appendChild(b);
@@ -885,18 +1063,11 @@ function renderFormation() {
   const tip = $('formTip');
   if (tip) {
     if (selM) {
-      const cl = D.CLASSES[selM.cls];
-      const gList = ['sword', 'shield', 'helmet'].map(k => {
-        const it = selM.gear[k];
-        if (!it) return null;
-        const tn = (D.GEAR_TIERS[it.q] || D.GEAR_TIERS[0]).name;
-        const rn = D.GEAR_RARITIES[it.rarity || 'common']?.name || 'Common';
-        const af = it.affixes?.length ? ' (' + it.affixes.map(a => a.text).join(', ') + ')' : '';
-        return `${D.GEAR[k].ico} ${tn} ${D.GEAR[k].name} [${rn}]${af}`;
-      }).filter(Boolean).join(' · ');
-      tip.innerHTML = `<b>${cl.ico} ${cl.name} (Lv ${selM.level})</b> — ⚡ <b>${cl.skill.name}:</b> ${cl.skill.desc}${gList ? '<br><span style="color:#b8dcff">' + gList + '</span>' : ''}`;
+      tip.innerHTML = unitCardHTML(selM, '<div class="pd uc-hint">Tap or hold for full details</div>', formSel.kind === 'bench');
+      tip.classList.add('unit-card');
     } else {
-      tip.textContent = 'Tap a unit to see its class skill, or tap two slots to swap.';
+      tip.classList.remove('unit-card');
+      tip.textContent = 'Tap a unit to inspect it, or tap two slots to swap. Hold a unit for full details.';
     }
   }
 }
@@ -926,6 +1097,7 @@ function tapSlot(target) {
   formSel = null;
   layoutCrew();
   renderFormation();
+  scheduleRunSave();
 }
 
 function dismissSelected() {
@@ -933,6 +1105,7 @@ function dismissSelected() {
   if (!m) return false;
   const ok = D.dismissMember(run, m.id);
   if (ok) {
+    scheduleRunSave();
     formSel = null;
     layoutCrew();
     renderFormation();
@@ -960,7 +1133,7 @@ function closeFormation() {
 
 
 // ---------------- Random Road Events (v0.8) ----------------
-function openRoadEvent(forcedId = null) {
+function openRoadEvent(forcedId = null, restoring = false) {
   mode = 'event';
   run.eventVisited = true;
   run.activeEvent = forcedId
@@ -980,7 +1153,7 @@ function openRoadEvent(forcedId = null) {
     b.addEventListener('click', () => chooseEvent(idx));
     box.appendChild(b);
   });
-  AudioFX.stall();
+  if (!restoring) AudioFX.stall();
   hideAllScreens();
   show('screen-event');
 }
@@ -996,7 +1169,7 @@ function chooseEvent(idx) {
   hide('screen-event');
   layoutCrew();
   updateHud();
-  processQueue(() => { mode = 'run'; hideAllScreens(); updateHud(); });
+  processQueue('travel');
 }
 
 // ---------------- Bestiary (v0.8) ----------------
@@ -1038,18 +1211,25 @@ function skipToNextStop() {
 
 // ---------------- End of run ----------------
 function finishRun() {
+  if (!run || run.ended) return;
+  run.ended = true;
+  fightCheckpoint = null;
+  detailState = null;
+  paused = false;
   const res = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses, elites: run.elites, eliteCrownBonus: (run.bonus.eliteHunter || 0) * 10, ksFortune: run.bonus.ksFortune }, run.bonus.crowns);
   res.total += (run.eventCrowns || 0);
   save.crowns += res.total;
   save.runs++;
+  save.lastFinishedRun = run.uid || null;
   if (save.runs >= 3 && !save.ach.runs3) save.ach.runs3 = true;
   const newBest = Math.floor(run.dist) > (save.best || 0);
   save.best = Math.max(save.best || 0, Math.floor(run.dist));
   save.bestFight = Math.max(save.bestFight || 0, run.fightsWon);
   persist();
+  clearSavedRun();
   const rows = [
-    ['Reached fight ' + run.fightNo + ' · ' + Math.floor(run.dist) + ' m', res.distance],
-    ['Monsters slain ' + run.kills, res.kills],
+    ['Reached fight ' + run.fightNo + ' · ' + fmt(Math.floor(run.dist)) + ' m', res.distance],
+    ['Monsters slain ' + fmt(run.kills), res.kills],
     ['Fights won ' + run.fightsWon, res.fights],
     ['Elites beaten ' + (run.elites || 0), res.elites || 0],
     ['Bosses beaten ' + run.bosses, res.bosses],
@@ -1064,14 +1244,14 @@ function finishRun() {
   if (esEl) {
     esEl.innerHTML =
       `<div class="es-grid"><span>⚔️ Fights: <b>${run.fightsWon}</b></span><span>💀 Kills: <b>${run.kills}</b></span><span>☠️ Elites: <b>${run.elites || 0}</b></span><span>⭐ Max Lv: <b>${hiLvl}</b></span><span>🏺 Relics: <b>${run.relics.length}</b></span><span class="es-cause">Fallen to: <b>${run.lastKiller || 'Retreat'}</b></span></div>` +
-      (mvp ? `<div class="es-mvp">🏆 MVP: ${D.CLASSES[mvp.cls].ico} ${D.CLASSES[mvp.cls].name} (Lv ${mvp.level}) — ${Math.round(mvp.stats?.dealt || 0)} DMG</div>` : '') +
-      membersAll.map(m => `<div class="es-unit"><span>${D.CLASSES[m.cls].ico} ${D.CLASSES[m.cls].name} Lv${m.level}</span><span>⚔️ ${Math.round(m.stats?.dealt || 0)} · 🛡️ ${Math.round(m.stats?.taken || 0)}</span></div>`).join('');
+      (mvp ? `<div class="es-mvp">🏆 MVP: ${D.CLASSES[mvp.cls].ico} ${D.CLASSES[mvp.cls].name} (Lv ${mvp.level}) — ${fmt(mvp.stats?.dealt || 0)} DMG</div>` : '') +
+      membersAll.map(m => `<div class="es-unit"><span>${D.CLASSES[m.cls].ico} ${D.CLASSES[m.cls].name} Lv${m.level}</span><span>⚔️ ${fmt(m.stats?.dealt || 0)} · 🛡️ ${fmt(m.stats?.taken || 0)}</span></div>`).join('');
   }
   if (run.bonus.crowns > 1) rows.push(['Crown bonus +' + Math.round((run.bonus.crowns - 1) * 100) + '%', res.bonus]);
   const tally = $('tally');
-  tally.innerHTML = rows.map((l, i) => `<div class="line" data-i="${i}"><span>${l[0]}</span><b>+${l[1]} 👑</b></div>`).join('') +
+  tally.innerHTML = rows.map((l, i) => `<div class="line" data-i="${i}"><span>${l[0]}</span><b>+${fmt(l[1])} 👑</b></div>`).join('') +
     `<div class="line total" data-i="t"><span>Total</span><b id="tallyTotal">0 👑</b></div>` +
-    `<div class="line best" data-i="b">${newBest ? '🏆 New best distance!' : 'Best ' + save.best + ' m'} · Purse: ${save.crowns} 👑</div>`;
+    `<div class="line best" data-i="b">${newBest ? '🏆 New best distance!' : 'Best ' + save.best + ' m'} · Purse: ${fmt(save.crowns)} 👑</div>`;
   hideAllScreens();
   show('screen-end');
   hide('hud');
@@ -1083,26 +1263,34 @@ function finishRun() {
   function tick(now) {
     if (!totalEl.isConnected) return;
     const t = Math.max(0, Math.min(1, (now - start) / dur));
-    totalEl.textContent = Math.round(res.total * t) + ' 👑';
+    totalEl.textContent = fmt(res.total * t) + ' 👑';
     if (t < 1) requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
 }
 
 // ---------------- HUD & screens ----------------
-function show(id) { $(id).classList.remove('hidden'); }
+function show(id) {
+  $(id).classList.remove('hidden');
+  if (SCREENS.includes(id)) scheduleRunSave();
+  syncOverlaySpeeds();
+}
 function hide(id) { $(id).classList.add('hidden'); }
-const SCREENS = ['screen-menu', 'screen-stall', 'screen-event', 'screen-bestiary', 'screen-relic-pick', 'screen-relics', 'screen-pick', 'screen-class', 'screen-form', 'screen-end', 'screen-tree', 'screen-pause', 'screen-how', 'screen-credits'];
-function hideAllScreens() { SCREENS.forEach(hide); }
+const SCREENS = ['screen-menu', 'screen-stall', 'screen-event', 'screen-bestiary', 'screen-relic-pick', 'screen-relics', 'screen-pick', 'screen-class', 'screen-form', 'screen-end', 'screen-tree', 'screen-pause', 'screen-how', 'screen-credits', 'screen-unit'];
+function hideAllScreens() {
+  if (detailState) closeUnitDetail();
+  SCREENS.forEach(hide);
+}
 
 function updateHud() {
   if (!run) return;
   $('hudCrew').textContent = '👥 ' + crewAlive() + '/' + run.team.length + (run.bench.length ? ' (+' + run.bench.length + ')' : '');
   $('hudFight').textContent = (isBossFight(run.fightNo) ? '👑 ' : D.isEliteFight(run.fightNo) ? '☠️ ' : '') + 'Fight ' + run.fightNo;
   const est = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses, elites: run.elites, eliteCrownBonus: (run.bonus.eliteHunter || 0) * 10, ksFortune: run.bonus.ksFortune }, run.bonus.crowns).total;
-  $('hudCrowns').textContent = '👑 ' + est;
+  $('hudCrowns').textContent = '👑 ' + fmt(est);
   $('btnTravelSpeed').textContent = '🏃 ' + run.travelSpeed + 'x';
   $('btnFightSpeed').textContent = '⚔️ ' + run.fightSpeed + 'x';
+  syncOverlaySpeeds();
   $('btnForm').style.display = mode === 'run' ? '' : 'none';
   $('btnSkip').style.display = mode === 'run' ? '' : 'none';
   const relBtn = $('btnRelics');
@@ -1114,12 +1302,13 @@ function updateHud() {
   }
   const b = [];
   if (run.atkBuff > 1.001) b.push('<span>⚒️ +' + Math.round((run.atkBuff - 1) * 100) + '%</span>');
-  if (run.shield > 0) b.push('<span>✨ ' + Math.round(run.shield) + '</span>');
+  if (run.shield > 0) b.push('<span>✨ ' + fmt(run.shield) + '</span>');
   $('hudBuffs').innerHTML = b.join('');
 }
 
 function refreshMenu() {
-  $('menuCrowns').textContent = '👑 ' + save.crowns;
+  refreshSavedRunMenu();
+  $('menuCrowns').textContent = '👑 ' + fmt(save.crowns);
   $('menuBest').textContent = 'Best fight ' + (save.bestFight || 0);
   const vol = typeof save.volume === 'number' ? save.volume : 0.7;
   const mt = save.muted ? '🔇 Sound off' : vol >= 0.9 ? '🔊 Sound 100%' : vol >= 0.5 ? '🔉 Sound 65%' : '🔈 Sound 30%';
@@ -1127,7 +1316,12 @@ function refreshMenu() {
 }
 
 function goMenu() {
+  if (run && !run.ended) saveCurrentRun();
+  if (detailState) closeUnitDetail();
   mode = 'menu'; paused = false; run = null;
+  fightCheckpoint = null;
+  queueDoneCb = null;
+  hideAllScreens();
   clearCrewRigs();
   clearMonsterRigs();
   hide('hud'); hideAllScreens();
@@ -1140,16 +1334,17 @@ function goMenu() {
 
 function startRun() {
   hideAllScreens();
+  clearSavedRun();
+  fightCheckpoint = null;
+  queueDoneCb = null;
+  if (!SEED) rng = makeRng(randomSeed());
   newRun();
   mode = 'run'; paused = false;
   show('hud');
   updateHud();
-  const afterStart = () => {
-    if (run.bonus.warChest > 0) { openMarketStall(1, '🧰 War Chest'); }
-    else { mode = 'run'; hideAllScreens(); updateHud(); }
-  };
-  if (run.queue.length) processQueue(afterStart);
-  else afterStart();
+  if (run.queue.length) processQueue('start');
+  else runQueueFlow('start');
+  saveCurrentRun();
 }
 
 // ---------------- Skill Tree + Touch Tooltips ----------------
@@ -1646,7 +1841,7 @@ function updateRoster(visible) {
   const order = run.team.slice().sort((a, b) => a.slot - b.slot);
   el.innerHTML = order.map(c => {
     const cl = D.CLASSES[c.cls];
-    return `<div class="rc${c.slot >= 3 ? ' back' : ''}${c.alive ? '' : ' down'}"><div class="rn">${cl.ico} ${cl.name}</div><div class="rr">Lv ${c.level} · ${c.slot < 3 ? 'front' : 'back'} ${gearText(c)}</div><div class="hp"><i style="width:${c.alive ? Math.max(0, c.hp / c.maxHp * 100) : 0}%"></i></div><div class="sk"><i style="width:${c.alive ? Math.min(100, ((c.skillCharge || 0) / D.SKILL_MAX) * 100) : 0}%"></i></div><div class="rh">${c.alive ? Math.ceil(c.hp) + '/' + c.maxHp : 'fallen'}</div><div class="xp"><i style="width:${Math.min(100, c.xp / D.xpNeeded(c.level) * 100)}%"></i></div></div>`;
+    return `<div class="rc${c.slot >= 3 ? ' back' : ''}${c.alive ? '' : ' down'}" data-id="${c.id}" role="button" tabindex="0" aria-label="${cl.name} details"><div class="rn">${cl.name}</div><div class="rr">Lv ${fmt(c.level)}</div><div class="rr">${c.slot < 3 ? 'Front' : 'Back'}</div><div class="hp"><i style="width:${c.alive ? Math.max(0, c.hp / c.maxHp * 100) : 0}%"></i></div><div class="rh">${c.alive ? fmt(hpNumber(c)) + '/' + fmt(c.maxHp) : 'Fallen'}</div><div class="sk"><i style="width:${c.alive ? Math.min(100, ((c.skillCharge || 0) / D.SKILL_MAX) * 100) : 0}%"></i></div><div class="xp"><i style="width:${Math.min(100, c.xp / D.xpNeeded(c.level) * 100)}%"></i></div></div>`;
   }).join('');
 }
 
@@ -1716,6 +1911,7 @@ function frame(now) {
   if (!paused && run) {
     if (mode === 'run') updateRun(dt);
     else if (mode === 'fight') updateFight(dt);
+    if (run && mode === 'run' && now - lastRunSave > 1000) saveCurrentRun();
   }
   world.update(elapsed, dt, run, biomeIdx);
   drawUnits(elapsed, dt);
@@ -1749,6 +1945,342 @@ if ('serviceWorker' in navigator && !location.search.includes('nosw')) {
   });
 }
 
+// ---------------- Speed controls on in-game menus ----------------
+function syncOverlaySpeeds() {
+  for (const id of SCREENS) {
+    const screen = $(id);
+    if (!screen || id === 'screen-menu') continue;
+    let bar = screen.querySelector(':scope > .overlay-speeds');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'overlay-speeds';
+      bar.innerHTML = '<button type="button" class="overlay-speed" data-speed="travel" aria-label="Travel speed"></button><button type="button" class="overlay-speed" data-speed="fight" aria-label="Fight speed"></button>';
+      bar.addEventListener('click', e => {
+        const b = e.target.closest('.overlay-speed');
+        if (!b || !run) return;
+        $(b.dataset.speed === 'travel' ? 'btnTravelSpeed' : 'btnFightSpeed').click();
+        saveCurrentRun();
+      });
+      screen.prepend(bar);
+    }
+    const active = !!run && !run.ended && mode !== 'menu' && mode !== 'end';
+    bar.classList.toggle('hidden', !active);
+    screen.classList.toggle('has-speeds', active);
+    if (active) {
+      bar.querySelector('[data-speed="travel"]').textContent = '🏃 Travel ' + run.travelSpeed + 'x';
+      bar.querySelector('[data-speed="fight"]').textContent = '⚔️ Fight ' + run.fightSpeed + 'x';
+    }
+  }
+}
+
+// ---------------- Persistent current run ----------------
+const RUN_KEY = 'crowncrew.run.v1';
+let fightCheckpoint = null;
+let restoringRun = false;
+let runSavePending = false;
+let lastRunSave = 0;
+
+function earnedCrowns(r = run) {
+  if (!r) return 0;
+  const res = crownsFor({
+    distance: r.dist, kills: r.kills, fightsWon: r.fightsWon, bosses: r.bosses,
+    elites: r.elites, eliteCrownBonus: (r.bonus.eliteHunter || 0) * 10, ksFortune: r.bonus.ksFortune,
+  }, r.bonus.crowns);
+  return res.total + (r.eventCrowns || 0);
+}
+
+function buildRunSnapshot(forceMode = null) {
+  if (!run || run.ended) return null;
+  const data = JSON.parse(JSON.stringify(run, (k, v) => (k === 'saveRef' || k === 'crew') ? undefined : v));
+  data.crownsSoFar = earnedCrowns();
+  return {
+    v: 1, gameVersion: VERSION, savedAt: Date.now(),
+    mode: forceMode || mode, biomeIdx, relicWasBoss,
+    rngSeed: rng.seed, rngState: rng.getState(),
+    run: data,
+  };
+}
+
+function saveCurrentRun() {
+  if (restoringRun || !run || run.ended || mode === 'menu' || mode === 'end') return false;
+  try {
+    let snap;
+    if (fightCheckpoint) {
+      snap = JSON.parse(JSON.stringify(fightCheckpoint));
+      snap.savedAt = Date.now();
+    } else {
+      snap = buildRunSnapshot();
+    }
+    if (!snap) return false;
+    store.setItem(RUN_KEY, JSON.stringify(snap));
+    lastRunSave = performance.now();
+    return true;
+  } catch (e) {
+    console.warn('Could not save current run', e);
+    return false;
+  }
+}
+
+function scheduleRunSave() {
+  if (runSavePending || restoringRun) return;
+  runSavePending = true;
+  queueMicrotask(() => {
+    runSavePending = false;
+    saveCurrentRun();
+  });
+}
+
+function clearSavedRun() {
+  try { store.removeItem(RUN_KEY); } catch (e) {}
+}
+
+function readSavedRun() {
+  try {
+    const raw = store.getItem(RUN_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    if (!d || d.v !== 1 || !d.run || !Array.isArray(d.run.team) || !d.run.team.length) {
+      clearSavedRun(); return null;
+    }
+    if (d.run.uid && d.run.uid === save.lastFinishedRun) {
+      clearSavedRun(); return null;
+    }
+    if ([...d.run.team, ...(d.run.bench || [])].some(m => !m || !D.CLASSES[m.cls])) {
+      clearSavedRun(); return null;
+    }
+    return d;
+  } catch (e) {
+    clearSavedRun(); return null;
+  }
+}
+
+function refreshSavedRunMenu() {
+  const box = $('savedRunBox');
+  if (!box) return;
+  const d = (!run || mode === 'menu' || run.ended) ? readSavedRun() : null;
+  box.classList.toggle('hidden', !d);
+  $('btnPlay').classList.toggle('hidden', !!d);
+  $('screen-menu').classList.toggle('has-saved', !!d);
+  $('abandonConfirm').classList.add('hidden');
+  $('btnAbandon').classList.remove('hidden');
+  if (d) {
+    const r = d.run;
+    const biome = biomeFor(d.biomeIdx || 0).name;
+    $('savedRunInfo').textContent = 'Fight ' + fmt(r.fightNo) + ' · ' + biome + ' · 👑 ' + fmt(r.crownsSoFar || 0)
+      + (d.mode === 'fight-start' ? ' · Fight restarts from the beginning' : '');
+    $('btnAbandon').textContent = 'Abandon run (bank ' + fmt(r.crownsSoFar || 0) + ' 👑)';
+  }
+}
+
+function loadSavedRun(d) {
+  const r = d.run;
+  clearCrewRigs(); clearMonsterRigs(); clearMenuRigs();
+  r.bench ||= []; r.relics ||= []; r.queue ||= []; r.monsters ||= [];
+  r.seenEvents ||= []; r.pickedOffers ||= [];
+  r.bonus ||= bonuses(save);
+  r.shield ||= 0; r.atkBuff ||= 1;
+  r.eventCrowns ||= 0;
+  r.saveRef = save;
+  r.crew = r.team;
+  Object.defineProperty(r, 'battleRng', { value: () => rng(), enumerable: false, configurable: true });
+  for (const m of [...r.team, ...r.bench]) {
+    m.skills ||= [];
+    m.gear ||= {};
+    for (const k of ['sword', 'shield', 'helmet']) {
+      if (!m.gear[k]) m.gear[k] = null;
+      else {
+        m.gear[k].rarity ||= 'common';
+        m.gear[k].affixes ||= [];
+      }
+    }
+    m.stats ||= { dealt: 0, taken: 0, kills: 0 };
+    m.bonusHp ||= 0; m.bonusAtk ||= 0;
+  }
+  D.ensureMemberIds([...r.team, ...r.bench]);
+  run = r;
+  const restoredRng = makeRng(d.rngState >>> 0);
+  restoredRng.seed = d.rngSeed;
+  rng = restoredRng;
+  run.travelSpeed = [1, 2, 4].includes(save.travelSpeed) ? save.travelSpeed : 1;
+  run.fightSpeed = [1, 2, 4].includes(save.fightSpeed) ? save.fightSpeed : 1;
+  paused = false;
+  fightCheckpoint = null;
+  queueDoneCb = null;
+  detailState = null;
+}
+
+function continueRun() {
+  const d = readSavedRun();
+  if (!d) { refreshMenu(); return false; }
+  restoringRun = true;
+  try {
+    hideAllScreens();
+    loadSavedRun(d);
+    applyBiome(d.biomeIdx || 0);
+    relicWasBoss = d.relicWasBoss !== false;
+    let m = d.mode;
+    if (m === 'relics') m = run.relicsReturn || 'run';
+    mode = 'run';
+    layoutCrew();
+    for (const c of run.team) {
+      c.x = roadX(run.dist) + c.ox;
+      c.z = run.z + c.oz;
+      c.lunge = 0; c.hit = 0;
+    }
+    camX = roadX(run.dist);
+    rosterSig = '';
+    show('hud');
+    AudioFX.setMusicMode('travel');
+    if (m === 'fight-start' || m === 'fight') {
+      startFight();
+    } else if (m === 'stall') {
+      restoreStall();
+    } else if (m === 'pick') {
+      if (run.pendingOffer) showPickMember(run.pendingOffer, run.pickMode === 'replace');
+      else restoreStall();
+    } else if (m === 'event' && run.activeEvent) {
+      restoreRoadEvent();
+    } else if (m === 'relic' && run.relicChoices) {
+      showRelicPick(relicWasBoss, true);
+    } else if (m === 'class') {
+      if (run.activeClassId != null) run.queue.unshift(run.activeClassId);
+      run.activeClassId = null;
+      processQueue(run.afterQueue || 'travel');
+    } else if (m === 'form') {
+      openFormation(run.formReturn || 'run');
+    } else {
+      mode = 'run';
+    }
+    updateHud();
+  } finally {
+    restoringRun = false;
+  }
+  saveCurrentRun();
+  return true;
+}
+
+function restoreStall() {
+  mode = 'stall';
+  renderMarketStall();
+  hideAllScreens();
+  show('screen-stall');
+}
+
+function restoreRoadEvent() {
+  const ev = run.activeEvent;
+  run.activeEvent = D.ROAD_EVENTS.find(e => e.id === ev.id) || ev;
+  openRoadEvent(run.activeEvent.id, true);
+}
+
+function abandonSavedRun() {
+  const d = readSavedRun();
+  if (!d) { refreshMenu(); return; }
+  restoringRun = true;
+  try {
+    hideAllScreens();
+    loadSavedRun(d);
+    mode = 'end';
+    AudioFX.setMusicMode('travel');
+    finishRun();
+  } finally {
+    restoringRun = false;
+  }
+}
+
+$('btnContinue').addEventListener('click', () => { AudioFX.unlock(); continueRun(); });
+$('btnAbandon').addEventListener('click', () => {
+  $('btnAbandon').classList.add('hidden');
+  $('abandonConfirm').classList.remove('hidden');
+});
+$('btnAbandonYes').addEventListener('click', abandonSavedRun);
+$('btnAbandonNo').addEventListener('click', refreshSavedRunMenu);
+$('btnPlay').addEventListener('click', e => {
+  if ((!run || run.ended) && readSavedRun()) {
+    e.stopImmediatePropagation();
+    refreshMenu();
+  }
+}, true);
+$('btnSaveExit').addEventListener('click', () => {
+  saveCurrentRun();
+  persist();
+  paused = false;
+  goMenu();
+});
+$('btnUnitBack').addEventListener('click', closeUnitDetail);
+$('btnUnitChoose').addEventListener('click', () => {
+  if (!detailState || !run) return;
+  const m = memberById(detailState.id);
+  if (!m) return closeUnitDetail();
+  closeUnitDetail();
+  applyPendingOffer(m);
+});
+
+attachUnitInspect($('formTip'), () => selectedMemberObj()?.id ?? null);
+
+// Formation slots keep their tap-to-swap behaviour; holding one opens details.
+{
+  let holdTimer = null, hx = 0, hy = 0, heldFormation = false;
+  const cancel = () => { if (holdTimer) clearTimeout(holdTimer); holdTimer = null; };
+  $('formGrid').addEventListener('pointerdown', e => {
+    cancel(); heldFormation = false;
+    const slot = e.target.closest('.slot');
+    if (!slot || !run) return;
+    const m = slot.dataset.bench != null ? run.bench[+slot.dataset.bench] : run.team.find(c => c.slot === +slot.dataset.slot);
+    if (!m) return;
+    hx = e.clientX; hy = e.clientY;
+    holdTimer = setTimeout(() => { holdTimer = null; heldFormation = true; openUnitDetail(m.id); }, 480);
+  });
+  $('formGrid').addEventListener('pointermove', e => {
+    if (Math.abs(e.clientX - hx) > 10 || Math.abs(e.clientY - hy) > 10) cancel();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('formGrid').addEventListener(ev, cancel);
+  $('formGrid').addEventListener('contextmenu', e => e.preventDefault());
+  $('formGrid').addEventListener('click', e => {
+    if (heldFormation) { heldFormation = false; e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+}
+
+function flushSavedGame() {
+  if (run && !run.ended) {
+    saveCurrentRun();
+    persist();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSavedGame(); });
+window.addEventListener('pagehide', flushSavedGame);
+window.addEventListener('beforeunload', flushSavedGame);
+document.addEventListener('freeze', flushSavedGame);
+
+// Capture completed menu actions after their handlers, including dismiss and formation changes.
+document.addEventListener('click', () => {
+  scheduleRunSave();
+  queueMicrotask(syncOverlaySpeeds);
+});
+
+
+{
+  const roster = $('roster');
+  let timer = null, held = false, startId = null;
+  const cancel = () => { if (timer) clearTimeout(timer); timer = null; };
+  roster.addEventListener('pointerdown', e => {
+    const rc = e.target.closest('.rc');
+    cancel(); held = false;
+    startId = rc ? +rc.dataset.id : null;
+    if (rc) timer = setTimeout(() => { timer = null; held = true; openUnitDetail(startId); }, 480);
+  });
+  for (const ev of ['pointerup','pointercancel','pointerleave']) roster.addEventListener(ev, cancel);
+  roster.addEventListener('contextmenu', e => e.preventDefault());
+  roster.addEventListener('click', e => {
+    const rc = e.target.closest('.rc');
+    if (held) { held = false; return; }
+    if (rc) openUnitDetail(+rc.dataset.id);
+  });
+  roster.addEventListener('keydown', e => {
+    const rc = e.target.closest('.rc');
+    if (rc && (e.key === 'Enter' || e.key === ' ')) openUnitDetail(+rc.dataset.id);
+  });
+}
+
 // ---------------- Test hooks ----------------
 window.__cc = {
   version: VERSION,
@@ -1761,7 +2293,9 @@ window.__cc = {
   audio: AudioFX,
   roadX,
   camera: () => camera.position.toArray(),
-  startRun, goMenu,
+  startRun, goMenu, continueRun, abandonSavedRun, saveCurrentRun, openUnitDetail, closeUnitDetail,
+  showRelicPick,
+  get rngState() { return rng.getState(); },
   crewAlive,
   aliveMonsters: () => (run ? livingMonsters().length : 0),
   killCrew: () => { if (run) { for (const c of run.team) c.alive = false; loseRun(); } },

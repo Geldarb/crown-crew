@@ -1,9 +1,9 @@
-// Crown Crew v0.9: data, saving/migration, 6 class trees (lvl 5/10/15), relics,
+// Crown Crew v0.9.1: data, saving/migration, 6 class trees (lvl 5/10/15), relics,
 // market stalls (pick 2 of 4), reserve bench, and pure battle engine (no DOM, no Three.js).
 
-export const VERSION = 'v0.9';
+export const VERSION = 'v0.9.1';
 export const SAVE_KEY = 'crowncrew.save.v1';
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 export const SKILL_MAX = 100;
 export const SKILL_GAIN = 25;
 export const MAX_TEAM = 5;
@@ -614,7 +614,7 @@ function oldCost(base, level) { return Math.round(base * Math.pow(1.6, level)); 
 
 export function defaultSave() {
   return {
-    crowns: 0, tree: {}, ach: {}, bestiary: {}, mastery: {},
+    crowns: 0, tree: {}, ach: {}, bestiary: {}, mastery: {}, lastFinishedRun: null,
     best: 0, bestFight: 0, runs: 0,
     totalFights: 0, totalKills: 0,
     muted: false, volume: 0.7,
@@ -630,6 +630,7 @@ export function loadSave(storage) {
     if (!raw) return d;
     const o = JSON.parse(raw);
     if (!o || typeof o !== 'object') return d;
+    d.lastFinishedRun = typeof o.lastFinishedRun === 'string' ? o.lastFinishedRun : null;
     d.crowns = Math.max(0, Math.floor(+o.crowns || 0));
     d.best = Math.max(0, Math.floor(+o.best || 0));
     d.bestFight = Math.max(0, Math.floor(+o.bestFight || 0));
@@ -839,6 +840,10 @@ export function makeMember(slot, level = 1, bonus = { hp: 1, str: 1 }, relics = 
   return m;
 }
 
+export function ensureMemberIds(members) {
+  for (const m of members) if (Number.isFinite(m.id)) nextId = Math.max(nextId, m.id + 1);
+}
+
 export function recalc(m, bonus, relics = [], save = null) {
   const c = CLASSES[m.cls] || CLASSES.peasant;
   const rb = relicBonusesFor(relics, m.cls);
@@ -1035,10 +1040,13 @@ function pickMonsterFor(m, mons, rng) {
   return alive[Math.floor(rng() * alive.length)];
 }
 
+function combatRandom(state) {
+  return typeof state.battleRng === 'function' ? state.battleRng() : Math.random();
+}
 function hitMonster(state, m, t, dmg, events, proj = null) {
   // Bandit & Wraith dodge check
   const monDodge = (MONSTERS[t.kind]?.dodge || 0) + (t.eliteMod === 'swift' ? 0.18 : 0);
-  if (monDodge > 0 && Math.random() < monDodge) {
+  if (monDodge > 0 && combatRandom(state) < monDodge) {
     events.push({ type: 'dodge', target: t, side: 'enemy' });
     return 0;
   }
@@ -1271,6 +1279,7 @@ export function crewTurn(state, rng) {
     if (m.cls === 'sniper') critChance = 1.0;
     if (m.cls === 'ravager') critChance += 0.25;
     if (rb.specials.has('spearCrit')) critChance += 0.30;
+    critChance = Math.min(1, critChance + gearAffixSum(m, 'crit'));
     if (critChance > 0 && rng() < critChance) dmg *= (m.cls === 'sniper' ? 2.2 : 1.8);
 
     const proj = c.ranged ? (classRoot(m.cls) === 'mage' ? (m.cls === 'frostmage' || m.cls === 'glacierwarden' ? 'ice' : m.cls === 'stormcaller' ? 'bolt' : 'fire') : 'arrow') : null;
@@ -1393,7 +1402,7 @@ export function damageMember(state, c, dmg, events, src) {
   // Duelist dodge check
   const rb = relicBonusesFor(state.relics, c.cls);
   const dodge = Math.min(0.65, (cc?.dodge || 0) + (rb.specials.has('duelistDodge') ? 0.15 : 0) + gearAffixSum(c, 'dodge'));
-  if (dodge > 0 && Math.random() < dodge) {
+  if (dodge > 0 && combatRandom(state) < dodge) {
     events.push({ type: 'dodge', target: c, side: 'crew' });
     if ((c.cls === 'swashbuckler' || c.cls === 'corsair') && src && src.alive) {
       const counterDmg = c.atk * 0.6;
@@ -1666,7 +1675,11 @@ export function applyOffer(state, offer, member = null) {
     recalc(member, b, state.relics);
   } else if (offer.kind === 'gear') {
     const cur = member.gear[offer.gear];
-    member.gear[offer.gear] = { q: offer.q, val: offer.val, replaced: cur ? cur.val : 0 };
+    member.gear[offer.gear] = {
+      q: offer.q, val: offer.val, replaced: cur ? cur.val : 0,
+      rarity: offer.rarity || 'common',
+      affixes: (offer.affixes || []).map(a => ({ ...a })),
+    };
     recalc(member, b, state.relics);
   }
   return { ok: true };
@@ -1755,7 +1768,7 @@ export function applyRoadEvent(state, ev, idx, rng = Math.random) {
     if (idx === 0) {
       hurtCrewPct(state, 0.20);
       const best = livingTeam.slice().sort((a, b) => b.atk - a.atk)[0];
-      if (best) { best.gear.sword = { q: 2, val: 9 }; recalc(best, state.bonus, state.relics); }
+      if (best) { best.gear.sword = { q: 3, val: 9, rarity: 'common', affixes: [] }; recalc(best, state.bonus, state.relics); }
       return { msg: 'Equipped Gold Sword (+9 ATK)!' };
     }
     hurtCrewPct(state, 0.15);

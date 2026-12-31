@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Crown Crew v0.9</title>
+<title>Crown Crew v0.9.1</title>
 <meta name="description" content="Crown Crew: a cartoon medieval warband roguelike. Build your warband across 6 class trees, visit market stalls, collect boss relics.">
 <meta name="theme-color" content="#2b4a7a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -39,9 +39,18 @@
 
   <div id="screen-menu" class="screen">
     <div class="panel menu-panel">
-      <div class="logo"><span class="crown">&#128081;</span><h1>Crown Crew</h1><div class="ver">v0.9</div></div>
+      <div class="logo"><span class="crown">&#128081;</span><h1>Crown Crew</h1><div class="ver">v0.9.1</div></div>
       <p class="tag">Raise a warband of five across six class trees. March automatically, haggle at market stalls, and claim boss relics.</p>
       <div class="stats-row"><span id="menuCrowns">&#128081; 0</span><span id="menuBest">Best fight 0</span></div>
+      <div id="savedRunBox" class="saved-run hidden">
+        <button class="btn primary big" id="btnContinue">&#9654; Continue run</button>
+        <div id="savedRunInfo"></div>
+        <button class="btn small danger" id="btnAbandon">Abandon run</button>
+        <div id="abandonConfirm" class="hidden abandon-confirm">
+          <p>End this run and bank the Crowns earned so far?</p>
+          <div class="row"><button class="btn small danger" id="btnAbandonYes">Yes, abandon</button><button class="btn small" id="btnAbandonNo">Cancel</button></div>
+        </div>
+      </div>
       <button class="btn primary big" id="btnPlay">&#9876; March!</button>
       <div class="row">
         <button class="btn" id="btnTree">&#127795; Skill Tree</button>
@@ -172,6 +181,7 @@
         <button class="btn small fs-btn" id="btnPauseFs">&#9974; Fullscreen</button>
       </div>
       <button class="btn small" id="btnHow2">How to play</button>
+      <button class="btn small" id="btnSaveExit">Save &amp; go to menu</button>
       <button class="btn danger" id="btnQuit">Quit run</button>
       <button class="btn small back" id="btnPauseBack">&#8592; Back</button>
     </div>
@@ -194,13 +204,22 @@
     <div class="panel text-panel">
       <div class="panel-head"><button class="btn small back" id="btnCreditsBack">&#8592; Back</button><h2>Credits</h2></div>
       <div class="scroll-body">
-        <p><b>Crown Crew v0.9</b></p>
+        <p><b>Crown Crew v0.9.1</b></p>
         <p>Game design: Bradley Errock.</p>
         <p>3D models &amp; nature props: <b>KayKit Character Pack: Adventurers (1.0)</b>, <b>KayKit Character Pack: Skeletons (1.0)</b>, and <b>KayKit Medieval Hexagon Pack (1.0)</b> by <b>Kay Lousberg</b> (kaylousberg.com) — <b>CC0 1.0 Public Domain</b>.</p>
         <p>Music: <b>"Medieval: Minstrel Dance"</b> by <b>RandomMind</b> and <b>"RPG Battle Theme II"</b> by <b>CleytonKauffman</b> (OpenGameArt.org) — <b>CC0 1.0 Public Domain</b>.</p>
         <p>Monster rigs, meadow/canopy foliage, particles, icons and Web Audio SFX are original for this game.</p>
         <p>3D engine: <b>Three.js r160</b> (MIT licence), bundled with the game.</p>
       </div>
+    </div>
+  </div>
+
+  <div id="screen-unit" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="unitTitle">
+    <div class="panel unit-panel">
+      <h2 id="unitTitle">Unit details</h2>
+      <div id="unitBody" class="scroll-body unit-body"></div>
+      <button class="btn primary hidden" id="btnUnitChoose">Choose</button>
+      <button class="btn small" id="btnUnitBack">&#8592; Back</button>
     </div>
   </div>
 
