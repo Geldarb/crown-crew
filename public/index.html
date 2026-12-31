@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Crown Crew v0.9.1</title>
+<title>Crown Crew v1.0</title>
 <meta name="description" content="Crown Crew: a cartoon medieval warband roguelike. Build your warband across 6 class trees, visit market stalls, collect boss relics.">
 <meta name="theme-color" content="#2b4a7a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -30,6 +30,7 @@
       <button class="icon-btn spd-btn" id="btnTravelSpeed" aria-label="Travel speed">&#127939; 1x</button>
       <button class="icon-btn spd-btn" id="btnFightSpeed" aria-label="Fight speed">&#9876; 1x</button>
       <button class="icon-btn" id="btnSkip" aria-label="Skip to next stop">&#9197;</button>
+      <button class="icon-btn" id="btnMap" aria-label="Biome Map">&#128506;</button>
       <button class="icon-btn" id="btnForm" aria-label="Formation & Bench">&#8645;</button>
       <button class="icon-btn" id="btnMenu" aria-label="Menu">&#9776;</button>
     </div>
@@ -39,7 +40,7 @@
 
   <div id="screen-menu" class="screen">
     <div class="panel menu-panel">
-      <div class="logo"><span class="crown">&#128081;</span><h1>Crown Crew</h1><div class="ver">v0.9.1</div></div>
+      <div class="logo"><span class="crown">&#128081;</span><h1>Crown Crew</h1><div class="ver">v1.0</div></div>
       <p class="tag">Raise a warband of five across six class trees. March automatically, haggle at market stalls, and claim boss relics.</p>
       <div class="stats-row"><span id="menuCrowns">&#128081; 0</span><span id="menuBest">Best fight 0</span></div>
       <div id="savedRunBox" class="saved-run hidden">
@@ -83,6 +84,32 @@
       <h2 id="relicTitle">&#128081; Boss Defeated!</h2>
       <p class="sub" id="relicSub">Pick 1 of 3 class relics (+bonus Crowns)</p>
       <div class="relic-list" id="relicPickList"></div>
+    </div>
+  </div>
+
+  <div id="screen-map" class="screen hidden">
+    <div class="panel map-panel">
+      <h2 id="mapTitle">&#128506; Lush Meadow Trail</h2>
+      <p class="sub map-sub" id="mapSub">Choose your next stop on the parchment trail.</p>
+      <div class="map-legend">
+        <span>&#9876; Fight</span><span>&#9760; Elite</span><span>&#127978; Stall</span><span>&#10067; Event</span><span>&#9961; Shrine</span><span>&#128176; Loot</span><span>&#128081; Boss</span>
+      </div>
+      <div class="parchment-scroll" id="mapScroll">
+        <div class="parchment-canvas" id="mapCanvas"></div>
+      </div>
+      <div class="row">
+        <button class="btn small" id="btnMapForm">&#128101; Team &amp; Bench</button>
+        <button class="btn small back hidden" id="btnMapClose">&#8592; Back</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-shrine" class="screen hidden">
+    <div class="panel event-panel shrine-panel">
+      <div class="ev-ico" id="shIco">&#9961;</div>
+      <h2 id="shTitle">Ancient Shrine</h2>
+      <p class="ev-text" id="shText"></p>
+      <div class="ev-choices" id="shChoices"></div>
     </div>
   </div>
 
@@ -192,7 +219,8 @@
       <div class="panel-head"><button class="btn small back" id="btnHowBack">&#8592; Back</button><h2>How to play</h2></div>
       <div class="scroll-body">
         <p><b>Auto-March:</b> your warband walks the winding trail automatically. Use the &#127939; Travel and &#9876; Fight speed buttons for 1x, 2x or 4x pace.</p>
-        <p><b>Market Stall:</b> between every fight, stop at a free market stall and pick 2 of 4 offers (attack buffs, heal all, gear, unit upgrades, or a new Peasant every ~3rd stall). You can also swap your active team and reserve bench at every stall.</p>
+        <p><b>Parchment Biome Map:</b> at the start of every biome, chart your own branching route across 10 layers — fights, elite camps, market stalls, road events, shrines and treasure chests — all converging on the Biome Boss. Tap &#128506; anytime to view the map.</p>
+        <p><b>Class Mastery (10 Ranks) &amp; Skill Tree:</b> all 10 base classes earn Mastery XP up to Rank 10 with subclass-aligned perks at Ranks 6 &amp; 8, plus dedicated class-support nodes across the 5 Skill Tree branches.</p>
         <p><b>Class Trees (Lv 5 / 10 / 15):</b> Peasants specialise at Lv 5 (Knight, Spearman, plus unlockable Monk, Berserker, Ranger and Mage), branch into 1 of 2 subclasses at Lv 10, and branch again at Lv 15.</p>
         <p><b>Boss Relics:</b> bosses every 10th fight drop a 1-of-3 class relic (Common, Rare, Epic or Legendary with a special power) plus bonus Crowns. Duplicates stack! Tap &#127994; to inspect owned relics.</p>
         <p><b>Team &amp; Bench:</b> 3 front, 2 back, plus 1–5 reserve bench slots (upgradable in the Skill Tree). Benched units earn 50% XP. You also get a swap prompt right before every boss.</p>
@@ -204,7 +232,7 @@
     <div class="panel text-panel">
       <div class="panel-head"><button class="btn small back" id="btnCreditsBack">&#8592; Back</button><h2>Credits</h2></div>
       <div class="scroll-body">
-        <p><b>Crown Crew v0.9.1</b></p>
+        <p><b>Crown Crew v1.0</b></p>
         <p>Game design: Bradley Errock.</p>
         <p>3D models &amp; nature props: <b>KayKit Character Pack: Adventurers (1.0)</b>, <b>KayKit Character Pack: Skeletons (1.0)</b>, and <b>KayKit Medieval Hexagon Pack (1.0)</b> by <b>Kay Lousberg</b> (kaylousberg.com) — <b>CC0 1.0 Public Domain</b>.</p>
         <p>Music: <b>"Medieval: Minstrel Dance"</b> by <b>RandomMind</b> and <b>"RPG Battle Theme II"</b> by <b>CleytonKauffman</b> (OpenGameArt.org) — <b>CC0 1.0 Public Domain</b>.</p>

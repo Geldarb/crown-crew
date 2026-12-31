@@ -1,9 +1,9 @@
-// Crown Crew v0.9.1: data, saving/migration, 6 class trees (lvl 5/10/15), relics,
+// Crown Crew v1.0: data, saving/migration, 10-rank mastery + perks, class skill-tree nodes, parchment biome map.
 // market stalls (pick 2 of 4), reserve bench, and pure battle engine (no DOM, no Three.js).
 
-export const VERSION = 'v0.9.1';
+export const VERSION = 'v1.0';
 export const SAVE_KEY = 'crowncrew.save.v1';
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 export const SKILL_MAX = 100;
 export const SKILL_GAIN = 25;
 export const MAX_TEAM = 5;
@@ -222,7 +222,7 @@ export const MONSTERS = {
   troll:         { name: 'Troll',           ico: '👹', hp: 60,  atk: 9,   big: true,   r: 1.0, desc: 'Heavy bruiser with huge HP. Weak to Spearmen.' },
   cultist:       { name: 'Dark Cultist',    ico: '🔮', hp: 28,  atk: 4.0, support: true, r: 0.55, desc: 'Heals (+18% HP) and buffs (+12% ATK) hurt allies.' },
   wraith:        { name: 'Dread Wraith',    ico: '👻', hp: 34,  atk: 6.4, dodge: 0.35, drain: true, r: 0.60, desc: 'Dodges 35% of hits and drains 40% damage as HP.' },
-  boss:          { name: 'Ogre Warlord',    ico: '👑', hp: 580, atk: 14,  boss: true, big: true, r: 2.2, desc: 'Meadow Boss. Phase 2 (≤50% HP): Enrages & hits both rows!' },
+  boss:          { name: 'Ogre Warlord',    ico: '👑', hp: 365, atk: 12,  boss: true, big: true, r: 2.2, desc: 'Meadow Boss. Phase 2 (≤50% HP): Enrages & hits both rows!' },
   boss_witch:    { name: 'Forest Witch',    ico: '🧙‍♀️', hp: 540, atk: 13,  boss: true, big: true, r: 1.8, desc: 'Dark Forest Boss. Phase 2: Summons 2 Wolves & curses ATK!' },
   boss_boneking: { name: 'Bone King',       ico: '☠️', hp: 620, atk: 15,  boss: true, big: true, r: 2.0, desc: 'Dusk/Haunted Boss. Phase 2: Raises 2 Skeletons & powers up!' },
 };
@@ -462,28 +462,156 @@ export function levelMul(level) { return 1 + 0.09 * (level - 1); }
 
 // ---------- Skill Tree (v0.5: adds Reserve Bench, Relic Hunter, Ranger, Mage) ----------
 
-// ---------- Class Mastery (all 10 base classes, 5 ranks each) ----------
+// ---------- Class Mastery (all 10 base classes, 10 ranks + Rank 6 & Rank 8 subclass perks) ----------
 export const MASTERY_RANKS = [
-  { rank: 1, xp: 20,  cost: 30,  hp: 0.08, atk: 0.08, skillPow: 0,    charge: 0, relicBoost: 0,    desc: '+8% HP & +8% ATK for this class.' },
-  { rank: 2, xp: 55,  cost: 60,  hp: 0,    atk: 0,    skillPow: 0.15, charge: 0, relicBoost: 0,    desc: '+15% skill power for this class.' },
-  { rank: 3, xp: 110, cost: 100, hp: 0,    atk: 0,    skillPow: 0,    charge: 5, relicBoost: 0,    desc: '+5 extra skill charge per turn.' },
-  { rank: 4, xp: 180, cost: 150, hp: 0.12, atk: 0.12, skillPow: 0,    charge: 0, relicBoost: 0,    desc: '+12% HP & +12% ATK (total +20%).' },
-  { rank: 5, xp: 280, cost: 220, hp: 0,    atk: 0,    skillPow: 0.15, charge: 0, relicBoost: 0.35, desc: '+15% skill power & +35% class relic odds.' },
+  { rank: 1,  xp: 20,   cost: 30,   hp: 0.08, atk: 0.08, skillPow: 0,    charge: 0, relicBoost: 0,    desc: '+8% HP & +8% ATK for this class.' },
+  { rank: 2,  xp: 55,   cost: 60,   hp: 0,    atk: 0,    skillPow: 0.15, charge: 0, relicBoost: 0,    desc: '+15% skill power for this class.' },
+  { rank: 3,  xp: 110,  cost: 100,  hp: 0,    atk: 0,    skillPow: 0,    charge: 5, relicBoost: 0,    desc: '+5 extra skill charge per turn.' },
+  { rank: 4,  xp: 180,  cost: 150,  hp: 0.12, atk: 0.12, skillPow: 0,    charge: 0, relicBoost: 0,    desc: '+12% HP & +12% ATK (total +20%).' },
+  { rank: 5,  xp: 280,  cost: 220,  hp: 0,    atk: 0,    skillPow: 0.15, charge: 0, relicBoost: 0.35, desc: '+15% skill power & +35% class relic odds.' },
+  { rank: 6,  xp: 420,  cost: 320,  hp: 0,    atk: 0,    skillPow: 0,    charge: 0, relicBoost: 0,    perkTier: 6, desc: 'Choose 1 of 2 subclass-aligned Mastery Perks (Tier I).' },
+  { rank: 7,  xp: 600,  cost: 450,  hp: 0.12, atk: 0.12, skillPow: 0,    charge: 0, relicBoost: 0,    desc: '+12% HP & +12% ATK for this class.' },
+  { rank: 8,  xp: 820,  cost: 620,  hp: 0,    atk: 0,    skillPow: 0,    charge: 0, relicBoost: 0,    perkTier: 8, desc: 'Choose 1 of 2 subclass-aligned Mastery Perks (Tier II).' },
+  { rank: 9,  xp: 1100, cost: 850,  hp: 0,    atk: 0,    skillPow: 0.20, charge: 5, relicBoost: 0,    desc: '+20% skill power & +5 skill charge per turn.' },
+  { rank: 10, xp: 1450, cost: 1200, hp: 0.15, atk: 0.15, skillPow: 0.20, charge: 0, relicBoost: 0.35, desc: 'Grandmaster: +15% HP/ATK, +20% skill power & +35% relic odds.' },
 ];
+
+export const MASTERY_PERKS = {
+  knight: {
+    6: {
+      a: { sub: 'Paladin',  name: 'Holy Light',    desc: 'Heals 5% max HP after each turn.',          regen: 0.05 },
+      b: { sub: 'Guardian', name: 'Shield Wall',   desc: '+8% DEF for all Knights.',                  def: 0.08 },
+    },
+    8: {
+      a: { sub: 'Paladin',  name: 'Blessed Smite', desc: '+25% skill power & +10% lifesteal.',        skillPow: 0.25, lifesteal: 0.10 },
+      b: { sub: 'Guardian', name: 'Bastion',       desc: '+25 team shield at fight start per Knight.', fightShield: 25 },
+    },
+  },
+  spearman: {
+    6: {
+      a: { sub: 'Halberdier', name: 'Long Reach',    desc: '+18% ATK for all Spearmen.',             atk: 0.18 },
+      b: { sub: 'Lancer',     name: 'First Charge',  desc: '+40% damage on round 1 of each fight.',  firstRound: 0.40 },
+    },
+    8: {
+      a: { sub: 'Halberdier', name: 'Halberd Sweep', desc: '+25% skill power & +5 skill charge.',    skillPow: 0.25, charge: 5 },
+      b: { sub: 'Lancer',     name: 'Piercing Lance',desc: '+20% crit chance for all Spearmen.',     crit: 0.20 },
+    },
+  },
+  monk: {
+    6: {
+      a: { sub: 'Abbot',        name: 'Merciful Touch',   desc: '+25% heal & skill power.',         skillPow: 0.25 },
+      b: { sub: 'Battle Priest',name: 'Zealous Staff',    desc: '+20% ATK & +12% HP.',              atk: 0.20, hp: 0.12 },
+    },
+    8: {
+      a: { sub: 'Abbot',        name: 'Sanctuary',        desc: '+25 team shield at fight start per Monk.', fightShield: 25 },
+      b: { sub: 'Battle Priest',name: 'Smite the Wicked', desc: '+15% crit & +8 skill charge.',     crit: 0.15, charge: 8 },
+    },
+  },
+  berserker: {
+    6: {
+      a: { sub: 'Warlord',    name: 'Iron Grit',    desc: '+22% HP & +6% DEF.',                      hp: 0.22, def: 0.06 },
+      b: { sub: 'Bloodrager', name: 'Blood Frenzy', desc: '+15% lifesteal for all Berserkers.',      lifesteal: 0.15 },
+    },
+    8: {
+      a: { sub: 'Warlord',    name: 'Warcry',       desc: '+10% team ATK aura per Berserker.',       aura: 0.10 },
+      b: { sub: 'Bloodrager', name: 'Rampage',      desc: '+20% crit & +15% ATK.',                   crit: 0.20, atk: 0.15 },
+    },
+  },
+  ranger: {
+    6: {
+      a: { sub: 'Marksman', name: 'Keen Sight',     desc: '+18% crit chance for all Rangers.',       crit: 0.18 },
+      b: { sub: 'Hunter',   name: 'Swift Quiver',   desc: '+8 skill charge per turn.',               charge: 8 },
+    },
+    8: {
+      a: { sub: 'Marksman', name: 'Heartseeker',    desc: '+22% ATK for all Rangers.',               atk: 0.22 },
+      b: { sub: 'Hunter',   name: 'Wilderness Lore',desc: '+25% skill power & +12% dodge.',          skillPow: 0.25, dodge: 0.12 },
+    },
+  },
+  mage: {
+    6: {
+      a: { sub: 'Pyromancer', name: 'Kindle Flame',  desc: '+20% ATK for all Mages.',                atk: 0.20 },
+      b: { sub: 'Frost Mage', name: 'Frost Ward',    desc: '+20% HP & +15 fight-start shield.',      hp: 0.20, fightShield: 15 },
+    },
+    8: {
+      a: { sub: 'Pyromancer', name: 'Arcane Surge',  desc: '+30% skill power for all Mages.',        skillPow: 0.30 },
+      b: { sub: 'Frost Mage', name: 'Glacial Focus', desc: '+10 skill charge & +10% dodge.',         charge: 10, dodge: 0.10 },
+    },
+  },
+  squire: {
+    6: {
+      a: { sub: 'Shieldbearer', name: 'Tower Shield',     desc: '+8% DEF & +15% HP.',                def: 0.08, hp: 0.15 },
+      b: { sub: 'Bannerman',    name: 'Rallying Pennant', desc: '+10% team ATK aura per Squire.',    aura: 0.10 },
+    },
+    8: {
+      a: { sub: 'Shieldbearer', name: 'Vanguard Aegis',   desc: '+30 team shield at fight start.',   fightShield: 30 },
+      b: { sub: 'Bannerman',    name: 'Inspiring Cry',    desc: '+10 skill charge & +20% skill power.', charge: 10, skillPow: 0.20 },
+    },
+  },
+  axeman: {
+    6: {
+      a: { sub: 'Executioner', name: 'Heavy Blade',    desc: '+18% crit chance for all Axemen.',     crit: 0.18 },
+      b: { sub: 'Marauder',    name: "Raider's Vigour",desc: '+15% lifesteal for all Axemen.',       lifesteal: 0.15 },
+    },
+    8: {
+      a: { sub: 'Executioner', name: 'Cleaving Might', desc: '+22% ATK for all Axemen.',             atk: 0.22 },
+      b: { sub: 'Marauder',    name: 'Plunderer',      desc: '+22% HP & +20% skill power.',          hp: 0.22, skillPow: 0.20 },
+    },
+  },
+  duelist: {
+    6: {
+      a: { sub: 'Fencer',       name: 'Riposte Edge',    desc: '+18% crit chance for all Duelists.', crit: 0.18 },
+      b: { sub: 'Swashbuckler', name: 'Nimble Footwork', desc: '+12% dodge for all Duelists.',       dodge: 0.12 },
+    },
+    8: {
+      a: { sub: 'Fencer',       name: 'Master Flourish', desc: '+25% skill power & +12% ATK.',       skillPow: 0.25, atk: 0.12 },
+      b: { sub: 'Swashbuckler', name: 'Dashing Rogue',   desc: '+15% lifesteal & +8 skill charge.',  lifesteal: 0.15, charge: 8 },
+    },
+  },
+  bard: {
+    6: {
+      a: { sub: 'Skald',    name: 'Battle Anthem', desc: '+10% extra team ATK aura.',                aura: 0.10 },
+      b: { sub: 'Minstrel', name: 'Soothing Verse',desc: '+25% skill & heal power.',                 skillPow: 0.25 },
+    },
+    8: {
+      a: { sub: 'Skald',    name: 'War Tempo',     desc: '+20% ATK & +8 skill charge.',              atk: 0.20, charge: 8 },
+      b: { sub: 'Minstrel', name: 'Encore Shield', desc: '+25 team shield at fight start per Bard.', fightShield: 25 },
+    },
+  },
+};
 
 export function masteryEntry(save, baseCls) {
   if (!save.mastery) save.mastery = {};
-  if (!save.mastery[baseCls]) save.mastery[baseCls] = { xp: 0, rank: 0 };
+  if (!save.mastery[baseCls]) save.mastery[baseCls] = { xp: 0, rank: 0, perks: {} };
+  if (!save.mastery[baseCls].perks || typeof save.mastery[baseCls].perks !== 'object') save.mastery[baseCls].perks = {};
   return save.mastery[baseCls];
 }
 
 export function masteryBonusesFor(save, cls) {
   const root = classRoot(cls);
-  const rank = save?.mastery?.[root]?.rank || 0;
-  const out = { hp: 1, atk: 1, skillPow: 1, charge: 0, relicBoost: 0 };
+  const entry = save?.mastery?.[root];
+  const rank = entry?.rank || 0;
+  const perks = entry?.perks || {};
+  const out = { hp: 1, atk: 1, def: 0, crit: 0, dodge: 0, lifesteal: 0, skillPow: 1, charge: 0, relicBoost: 0, aura: 0, fightShield: 0, regen: 0, firstRound: 0 };
   for (let i = 0; i < rank && i < MASTERY_RANKS.length; i++) {
     const r = MASTERY_RANKS[i];
     out.hp += r.hp; out.atk += r.atk; out.skillPow += r.skillPow; out.charge += r.charge; out.relicBoost += r.relicBoost;
+    if (r.perkTier && perks[r.perkTier]) {
+      const pk = MASTERY_PERKS[root]?.[r.perkTier]?.[perks[r.perkTier]];
+      if (pk) {
+        if (pk.hp) out.hp += pk.hp;
+        if (pk.atk) out.atk += pk.atk;
+        if (pk.def) out.def += pk.def;
+        if (pk.crit) out.crit += pk.crit;
+        if (pk.dodge) out.dodge += pk.dodge;
+        if (pk.lifesteal) out.lifesteal += pk.lifesteal;
+        if (pk.skillPow) out.skillPow += pk.skillPow;
+        if (pk.charge) out.charge += pk.charge;
+        if (pk.aura) out.aura += pk.aura;
+        if (pk.fightShield) out.fightShield += pk.fightShield;
+        if (pk.regen) out.regen += pk.regen;
+        if (pk.firstRound) out.firstRound += pk.firstRound;
+      }
+    }
   }
   return out;
 }
@@ -501,15 +629,17 @@ export function grantMasteryXp(save, state, amount) {
   give(state.bench || [], 0.5);
 }
 
-export function buyMasteryRank(save, baseCls) {
+export function buyMasteryRank(save, baseCls, perkChoice = null) {
   const e = masteryEntry(save, baseCls);
   if (e.rank >= MASTERY_RANKS.length) return { ok: false, why: 'maxed' };
   const next = MASTERY_RANKS[e.rank];
+  if (next.perkTier && perkChoice !== 'a' && perkChoice !== 'b') return { ok: false, why: 'perk' };
   if (e.xp < next.xp) return { ok: false, why: 'xp' };
   if (save.crowns < next.cost) return { ok: false, why: 'crowns' };
   save.crowns -= next.cost;
   e.rank++;
-  return { ok: true, rank: e.rank, cost: next.cost };
+  if (next.perkTier) e.perks[next.perkTier] = perkChoice;
+  return { ok: true, rank: e.rank, cost: next.cost, perk: perkChoice };
 }
 
 // ---------- 5-Branch Skill Tree + 5 Keystones + Elite Hunter (v0.9) ----------
@@ -532,22 +662,31 @@ export const TREE = [
   { id: 'duelist',     branch: 'might',   name: 'Duelist Class',       icon: '🤺', col: 2, row: 2, max: 1, base: 125, req: ['str1'],      unit: true, achievement: 'fights15', desc: 'Lets Peasants choose Duelist (high dodge & crit) at level 5.' },
   { id: 'berserker',   branch: 'might',   name: 'Berserker Class',     icon: '🔥', col: 0, row: 3, max: 1, base: 200, req: ['bossslayer'],unit: true, achievement: 'boss1',    desc: 'Lets Peasants choose Berserker at level 5.' },
   { id: 'str2',        branch: 'might',   name: 'Warband Strength II', icon: '⚔️', col: 2, row: 3, max: 5, base: 70,  req: ['bossslayer'],stat: 'str',        per: 0.07, desc: '+7% damage per level.' },
-  { id: 'ks_might',    branch: 'might',   name: 'Bloodlust',           icon: '🩸', col: 1, row: 4, max: 1, base: 260, req: ['str2'],      keystone: true, stat: 'ksMight', per: 1, desc: 'KEYSTONE: All units gain +22% ATK & +10% lifesteal, but take +10% more damage.' },
+  { id: 'cls_axeman',  branch: 'might',   name: 'Cleaver Mastery',     icon: '🪓', col: 0, row: 4, max: 3, base: 55,  req: ['axeman'],    classBoost: 'axeman',    boost: { atk: 0.10, lifesteal: 0.05 }, desc: 'Axemen gain +10% ATK & +5% lifesteal per level.' },
+  { id: 'cls_berserker',branch:'might',   name: 'Fury Training',       icon: '🔥', col: 1, row: 4, max: 3, base: 65,  req: ['berserker'], classBoost: 'berserker', boost: { atk: 0.12, hp: 0.08 },        desc: 'Berserkers gain +12% ATK & +8% HP per level.' },
+  { id: 'cls_duelist', branch: 'might',   name: 'Rapier Finesse',      icon: '🤺', col: 2, row: 4, max: 3, base: 60,  req: ['duelist'],   classBoost: 'duelist',   boost: { crit: 0.08, dodge: 0.05 },    desc: 'Duelists gain +8% crit & +5% dodge per level.' },
+  { id: 'ks_might',    branch: 'might',   name: 'Bloodlust',           icon: '🩸', col: 1, row: 5, max: 1, base: 260, req: ['str2'],      keystone: true, stat: 'ksMight', per: 1, desc: 'KEYSTONE: All units gain +22% ATK & +10% lifesteal, but take +10% more damage.' },
 
   // --- GUARD BRANCH ---
   { id: 'hp1',         branch: 'guard',   name: 'Warband Health',      icon: '❤️', col: 1, row: 1, max: 5, base: 10,  req: ['root'],      stat: 'hp',         per: 0.06, desc: '+6% HP for every member, per level.' },
+  { id: 'cls_knight',  branch: 'guard',   name: 'Knightly Armour',     icon: '🛡️', col: 0, row: 2, max: 3, base: 45,  req: ['hp1'],       classBoost: 'knight',    boost: { hp: 0.10, def: 0.04 },        desc: 'Knights gain +10% HP & +4% DEF per level.' },
   { id: 'fortify',     branch: 'guard',   name: 'Fortify',             icon: '🛡️', col: 1, row: 2, max: 4, base: 18,  req: ['hp1'],       stat: 'fortify',    per: 0.05, desc: 'Front-row units take 5% less damage per level.' },
+  { id: 'cls_spearman',branch: 'guard',   name: 'Pike Drill',          icon: '🔱', col: 2, row: 2, max: 3, base: 45,  req: ['hp1'],       classBoost: 'spearman',  boost: { atk: 0.10, crit: 0.06 },      desc: 'Spearmen gain +10% ATK & +6% crit per level.' },
   { id: 'squire',      branch: 'guard',   name: 'Squire Class',        icon: '🛡️', col: 0, row: 3, max: 1, base: 75,  req: ['fortify'],   unit: true, achievement: 'fights10', desc: 'Lets Peasants choose Squire (guards back row) at level 5.' },
   { id: 'secondwind',  branch: 'guard',   name: 'Second Wind',         icon: '💫', col: 1, row: 3, max: 1, base: 95,  req: ['fortify'],   stat: 'secondWind', per: 1,    desc: 'Once per run, the first unit to die revives at 30% HP.' },
   { id: 'hp2',         branch: 'guard',   name: 'Warband Health II',   icon: '💖', col: 2, row: 3, max: 5, base: 70,  req: ['fortify'],   stat: 'hp',         per: 0.07, desc: '+7% HP per level.' },
-  { id: 'ks_guard',    branch: 'guard',   name: 'Iron Discipline',     icon: '🏰', col: 1, row: 4, max: 1, base: 260, req: ['secondwind'],keystone: true, stat: 'ksGuard', per: 1, desc: 'KEYSTONE: Start every fight with +45 team shield; front row gains +12% DEF & reflects 15% dmg.' },
+  { id: 'cls_squire',  branch: 'guard',   name: 'Shield Discipline',   icon: '🚩', col: 0, row: 4, max: 3, base: 55,  req: ['squire'],    classBoost: 'squire',    boost: { hp: 0.10, fightShield: 10 },  desc: 'Squires gain +10% HP & +10 fight-start shield per level.' },
+  { id: 'ks_guard',    branch: 'guard',   name: 'Iron Discipline',     icon: '🏰', col: 1, row: 5, max: 1, base: 260, req: ['secondwind'],keystone: true, stat: 'ksGuard', per: 1, desc: 'KEYSTONE: Start every fight with +45 team shield; front row gains +12% DEF & reflects 15% dmg.' },
 
   // --- FAITH BRANCH ---
   { id: 'xp',          branch: 'faith',   name: 'Drill Sergeant',      icon: '📈', col: 1, row: 1, max: 4, base: 14,  req: ['root'],      stat: 'xp',         per: 0.10, desc: '+10% XP gained per level.' },
   { id: 'monk',        branch: 'faith',   name: 'Monk Class',          icon: '🙏', col: 0, row: 2, max: 1, base: 120, req: ['xp'],        unit: true, achievement: 'fight8',   desc: 'Lets Peasants choose Monk (healer) at level 5.' },
   { id: 'bard',        branch: 'faith',   name: 'Bard Class',          icon: '🪕', col: 1, row: 2, max: 1, base: 100, req: ['xp'],        unit: true, achievement: 'runs3',    desc: 'Lets Peasants choose Bard (lute support + ATK aura) at level 5.' },
   { id: 'mage',        branch: 'faith',   name: 'Mage Class',          icon: '🔮', col: 2, row: 2, max: 1, base: 160, req: ['xp'],        unit: true, achievement: 'kills100', desc: 'Lets Peasants choose Mage (back-row caster) at level 5.' },
-  { id: 'ks_faith',    branch: 'faith',   name: 'Divine Favour',       icon: '🕊️', col: 1, row: 3, max: 1, base: 260, req: ['xp'],        keystone: true, stat: 'ksFaith', per: 1, desc: 'KEYSTONE: All units gain +8 skill charge per turn (faster skills) & +20% skill/heal power.' },
+  { id: 'cls_monk',    branch: 'faith',   name: 'Sacred Vows',         icon: '🙏', col: 0, row: 3, max: 3, base: 55,  req: ['monk'],      classBoost: 'monk',      boost: { skillPow: 0.12, hp: 0.08 },   desc: 'Monks gain +12% heal/skill power & +8% HP per level.' },
+  { id: 'cls_bard',    branch: 'faith',   name: 'Royal Ballads',       icon: '🪕', col: 1, row: 3, max: 3, base: 55,  req: ['bard'],      classBoost: 'bard',      boost: { aura: 0.04, atk: 0.08 },      desc: 'Bards add +4% extra team ATK aura & +8% ATK per level.' },
+  { id: 'cls_mage',    branch: 'faith',   name: 'Arcane Lore',         icon: '🔮', col: 2, row: 3, max: 3, base: 55,  req: ['mage'],      classBoost: 'mage',      boost: { atk: 0.10, charge: 4 },       desc: 'Mages gain +10% ATK & +4 skill charge per level.' },
+  { id: 'ks_faith',    branch: 'faith',   name: 'Divine Favour',       icon: '🕊️', col: 1, row: 4, max: 1, base: 260, req: ['xp'],        keystone: true, stat: 'ksFaith', per: 1, desc: 'KEYSTONE: All units gain +8 skill charge per turn (faster skills) & +20% skill/heal power.' },
 
   // --- FORTUNE BRANCH ---
   { id: 'crowns',      branch: 'fortune', name: 'Crown Bonus',         icon: '👑', col: 1, row: 1, max: 5, base: 20,  req: ['root'],      stat: 'crowns',     per: 0.08, desc: '+8% Crowns earned per level.' },
@@ -564,7 +703,8 @@ export const TREE = [
   { id: 'companion',   branch: 'command', name: 'Loyal Companion',     icon: '🤝', col: 0, row: 2, max: 3, base: 45,  req: ['veteran'],   stat: 'companion',  per: 0.20, desc: '+20% chance per level to start with a 2nd Peasant.' },
   { id: 'bench',       branch: 'command', name: 'Reserve Bench',       icon: '🪑', col: 2, row: 2, max: 4, base: 35,  req: ['veteran'],   stat: 'bench',      per: 1,    desc: '+1 reserve bench slot per level (up to 5). Benched units earn 50% XP.' },
   { id: 'ranger',      branch: 'command', name: 'Ranger Class',        icon: '🏹', col: 1, row: 2, max: 1, base: 110, req: ['veteran'],   unit: true, achievement: 'fights20', desc: 'Lets Peasants choose Ranger (back-row archer) at level 5.' },
-  { id: 'ks_command',  branch: 'command', name: 'Last Stand',          icon: '🚩', col: 1, row: 3, max: 1, base: 260, req: ['bench'],     keystone: true, stat: 'ksCommand', per: 1, desc: 'KEYSTONE: When an ally falls, survivors heal 15% HP, gain +25 skill charge & +20% ATK for the fight!' },
+  { id: 'cls_ranger',  branch: 'command', name: 'Longbow Fletcher',    icon: '🏹', col: 1, row: 3, max: 3, base: 55,  req: ['ranger'],    classBoost: 'ranger',    boost: { atk: 0.10, crit: 0.06 },      desc: 'Rangers gain +10% ATK & +6% crit per level.' },
+  { id: 'ks_command',  branch: 'command', name: 'Last Stand',          icon: '🚩', col: 1, row: 4, max: 1, base: 260, req: ['bench'],     keystone: true, stat: 'ksCommand', per: 1, desc: 'KEYSTONE: When an ally falls, survivors heal 15% HP, gain +25 skill charge & +20% ATK for the fight!' },
 ];
 
 export const ACH_TEXT = {
@@ -605,6 +745,21 @@ export function nodeEffectText(node, level) {
   if (node.stat === 'fortify') return '-' + Math.round(level * node.per * 100) + '% front-row damage taken';
   if (node.stat === 'bossSlayer') return '+' + Math.round(level * node.per * 100) + '% damage vs Bosses';
   if (node.stat === 'eliteHunter') return '+' + (level * 10) + ' Elite Crowns, +' + (level * 15) + '% Elite relic odds & Epic+ loot';
+  if (node.classBoost && node.boost) {
+    const parts = [];
+    const bs = node.boost;
+    if (bs.atk) parts.push('+' + Math.round(level * bs.atk * 100) + '% ATK');
+    if (bs.hp) parts.push('+' + Math.round(level * bs.hp * 100) + '% HP');
+    if (bs.def) parts.push('+' + Math.round(level * bs.def * 100) + '% DEF');
+    if (bs.crit) parts.push('+' + Math.round(level * bs.crit * 100) + '% crit');
+    if (bs.dodge) parts.push('+' + Math.round(level * bs.dodge * 100) + '% dodge');
+    if (bs.lifesteal) parts.push('+' + Math.round(level * bs.lifesteal * 100) + '% lifesteal');
+    if (bs.skillPow) parts.push('+' + Math.round(level * bs.skillPow * 100) + '% skill/heal');
+    if (bs.aura) parts.push('+' + Math.round(level * bs.aura * 100) + '% team aura');
+    if (bs.charge) parts.push('+' + (level * bs.charge) + ' charge');
+    if (bs.fightShield) parts.push('+' + (level * bs.fightShield) + ' start shield');
+    return classPlural(node.classBoost) + ': ' + parts.join(', ');
+  }
   if (node.keystone) return level > 0 ? 'Keystone Active' : 'Unlock Keystone';
   return 'Lv ' + level;
 }
@@ -639,7 +794,16 @@ export function loadSave(storage) {
     d.totalKills = Math.max(0, Math.floor(+o.totalKills || 0));
     if (o.mastery && typeof o.mastery === 'object') {
       for (const k of BASE_CLASSES) {
-        if (o.mastery[k]) d.mastery[k] = { xp: Math.max(0, Math.floor(+o.mastery[k].xp || 0)), rank: Math.max(0, Math.min(MASTERY_RANKS.length, Math.floor(+o.mastery[k].rank || 0))) };
+        if (o.mastery[k]) {
+          const perks = {};
+          if (o.mastery[k].perks && typeof o.mastery[k].perks === 'object') {
+            for (const tier of [6, 8]) {
+              const pk = o.mastery[k].perks[tier];
+              if (pk === 'a' || pk === 'b') perks[tier] = pk;
+            }
+          }
+          d.mastery[k] = { xp: Math.max(0, Math.floor(+o.mastery[k].xp || 0)), rank: Math.max(0, Math.min(MASTERY_RANKS.length, Math.floor(+o.mastery[k].rank || 0))), perks };
+        }
       }
     }
     if (o.bestiary && typeof o.bestiary === 'object') {
@@ -728,6 +892,29 @@ export function bonuses(save) {
   return b;
 }
 
+export function classTreeBonusesFor(save, cls) {
+  const root = classRoot(cls);
+  const out = { hp: 1, atk: 1, def: 0, crit: 0, dodge: 0, lifesteal: 0, skillPow: 1, charge: 0, aura: 0, fightShield: 0 };
+  if (!save) return out;
+  for (const n of TREE) {
+    if (n.classBoost !== root) continue;
+    const l = levelOf(save, n.id);
+    if (!l || !n.boost) continue;
+    const bs = n.boost;
+    if (bs.hp) out.hp += bs.hp * l;
+    if (bs.atk) out.atk += bs.atk * l;
+    if (bs.def) out.def += bs.def * l;
+    if (bs.crit) out.crit += bs.crit * l;
+    if (bs.dodge) out.dodge += bs.dodge * l;
+    if (bs.lifesteal) out.lifesteal += bs.lifesteal * l;
+    if (bs.skillPow) out.skillPow += bs.skillPow * l;
+    if (bs.charge) out.charge += bs.charge * l;
+    if (bs.aura) out.aura += bs.aura * l;
+    if (bs.fightShield) out.fightShield += bs.fightShield * l;
+  }
+  return out;
+}
+
 export function availableClasses(bonus) {
   const out = ['knight', 'spearman'];
   if (bonus.monk) out.push('monk');
@@ -807,9 +994,9 @@ export function encounterFor(fightNo, rng = Math.random) {
 }
 
 export function crownsFor(run, bonusMul) {
-  const distance = Math.floor(run.distance / 7);
+  const distance = Math.floor(run.distance / 4);
   const kills = Math.floor(run.kills * 0.5);
-  const fights = run.fightsWon * 3;
+  const fights = run.fightsWon * 9;
   const bosses = run.bosses * 45;
   const elites = (run.elites || 0) * (15 + (run.eliteCrownBonus || 0));
   const sub = distance + kills + fights + bosses + elites;
@@ -848,16 +1035,17 @@ export function recalc(m, bonus, relics = [], save = null) {
   const c = CLASSES[m.cls] || CLASSES.peasant;
   const rb = relicBonusesFor(relics, m.cls);
   const mb = masteryBonusesFor(save, m.cls);
+  const cb = classTreeBonusesFor(save, m.cls);
   const lm = levelMul(m.level);
   const gearHp = m.gear.helmet ? m.gear.helmet.val : 0;
   const oldMax = m.maxHp;
-  m.maxHp = Math.round(((c.hp + m.bonusHp + gearHp) * lm) * (bonus.hp || 1) * rb.hp * mb.hp);
+  m.maxHp = Math.round(((c.hp + m.bonusHp + gearHp) * lm) * (bonus.hp || 1) * rb.hp * mb.hp * cb.hp);
   if (oldMax > 1 && m.alive) m.hp = Math.min(m.maxHp, m.hp + Math.max(0, m.maxHp - oldMax));
   else if (m.alive) m.hp = Math.min(m.maxHp, m.hp);
   const gearAtk = m.gear.sword ? m.gear.sword.val : 0;
-  m.atk = +(((c.atk + m.bonusAtk + gearAtk) * lm) * (bonus.str || 1) * rb.atk * mb.atk * (bonus.ksMight ? 1.22 : 1)).toFixed(2);
+  m.atk = +(((c.atk + m.bonusAtk + gearAtk) * lm) * (bonus.str || 1) * rb.atk * mb.atk * cb.atk * (bonus.ksMight ? 1.22 : 1)).toFixed(2);
   const gearDef = m.gear.shield ? m.gear.shield.val : 0;
-  m.def = Math.min(0.70, c.def + gearDef + (m.skills.includes('tough') ? 0.15 : 0) + (bonus.ksGuard && rowOf(m) === 0 ? 0.12 : 0));
+  m.def = Math.min(0.70, c.def + gearDef + mb.def + cb.def + (m.skills.includes('tough') ? 0.15 : 0) + (bonus.ksGuard && rowOf(m) === 0 ? 0.12 : 0));
 }
 
 export function recalcAll(state) {
@@ -967,11 +1155,13 @@ export function autoFormation(team) {
 }
 
 // ---------- Battle Engine (all 6 class trees + relics + projectiles + status effects) ----------
-export function makeMonsters(fightNo, rng) {
-  const kinds = encounterFor(fightNo, rng);
-  const sc = enemyScale(fightNo);
-  const armoured = actOf(fightNo) >= 1;
-  const eliteMod = isEliteFight(fightNo) ? ELITE_MOD_KEYS[Math.floor(rng() * ELITE_MOD_KEYS.length)] : null;
+export function makeMonsters(fightNo, rng, opts = {}) {
+  const effFight = opts.forceBoss ? (actOf(fightNo) + 1) * 10 : fightNo;
+  const kinds = encounterFor(effFight, rng);
+  const sc = enemyScale(effFight);
+  const armoured = actOf(effFight) >= 1;
+  const wantElite = opts.forceElite != null ? !!opts.forceElite : isEliteFight(effFight);
+  const eliteMod = (wantElite && !opts.forceBoss && !isBossFight(effFight)) ? ELITE_MOD_KEYS[Math.floor(rng() * ELITE_MOD_KEYS.length)] : null;
   return kinds.map((k, i) => {
     const m = MONSTERS[k];
     let hp = m.hp * sc.hp * (armoured && !isBossKind(k) ? 1.3 : 1);
@@ -996,6 +1186,13 @@ export function startFightRelics(state) {
     m.skillCharge = Math.min(50, m.skillCharge || 0);
     if (!m.alive) continue;
     const rb = relicBonusesFor(state.relics, m.cls);
+    const mb = masteryBonusesFor(state.saveRef, m.cls);
+    const cb = classTreeBonusesFor(state.saveRef, m.cls);
+    const bonusShield = (mb.fightShield || 0) + (cb.fightShield || 0);
+    if (bonusShield > 0) {
+      state.shield = (state.shield || 0) + bonusShield;
+      events.push({ type: 'absorb', target: m, amt: bonusShield });
+    }
     if (rb.specials.has('squireGuard')) {
       state.shield = (state.shield || 0) + 20;
       events.push({ type: 'absorb', target: m, amt: 20 });
@@ -1220,20 +1417,29 @@ export function crewTurn(state, rng) {
     }
     if (u.cls === 'bannerman' || u.cls === 'standardbearer') teamAura += 0.12;
     if (u.cls === 'herald') teamAura += 0.18;
+    const umb = masteryBonusesFor(state.saveRef, u.cls);
+    const ucb = classTreeBonusesFor(state.saveRef, u.cls);
+    teamAura += (umb.aura || 0) + (ucb.aura || 0);
   }
 
   for (const m of team) {
     if (!m.alive) continue;
     const c = CLASSES[m.cls];
     const rb = relicBonusesFor(state.relics, m.cls);
+    const mb = masteryBonusesFor(state.saveRef, m.cls);
+    const cb = classTreeBonusesFor(state.saveRef, m.cls);
+    if (mb.regen > 0 && m.hp < m.maxHp) {
+      const reg = Math.min(m.maxHp - m.hp, m.maxHp * mb.regen);
+      m.hp += reg;
+      if (reg >= 1) events.push({ type: 'heal', src: m.id, target: m, amt: reg });
+    }
     if (canAct(m) && living(mons).length) {
-      const mb = masteryBonusesFor(state.saveRef, m.cls);
-      const extraChg = (state.bonus?.ksFaith ? 8 : 0) + mb.charge + gearAffixSum(m, 'charge');
+      const extraChg = (state.bonus?.ksFaith ? 8 : 0) + mb.charge + cb.charge + gearAffixSum(m, 'charge');
       m.skillCharge = (m.skillCharge || 0) + SKILL_GAIN + extraChg;
       if (m.skillCharge >= SKILL_MAX) {
         m.skillCharge = 0;
         m.acted = 1;
-        let skBase = m.atk * (state.atkBuff || 1) * teamAura * (state.lastStandMul || 1) * mb.skillPow * (state.bonus?.ksFaith ? 1.20 : 1) * (0.92 + rng() * 0.16);
+        let skBase = m.atk * (state.atkBuff || 1) * teamAura * (state.lastStandMul || 1) * mb.skillPow * cb.skillPow * (state.bonus?.ksFaith ? 1.20 : 1) * (0.92 + rng() * 0.16);
         if (m.cls === 'bloodrager' || m.cls === 'ravager') skBase *= (1 + (1 - m.hp / m.maxHp) * 0.75);
         kills += fireUnitSkill(state, m, skBase, events, rng);
         continue;
@@ -1248,7 +1454,7 @@ export function crewTurn(state, rng) {
         m.acted = 1;
         for (let i = 0; i < count && i < hurt.length; i++) {
           const a = hurt[i];
-          const amt = Math.min(a.maxHp - a.hp, m.atk * (m.cls === 'saint' ? 1.55 : m.cls === 'abbot' ? 1.65 : 1.85) * state.atkBuff);
+          const amt = Math.min(a.maxHp - a.hp, m.atk * (m.cls === 'saint' ? 1.55 : m.cls === 'abbot' ? 1.65 : 1.85) * state.atkBuff * mb.skillPow * cb.skillPow);
           a.hp += amt;
           events.push({ type: 'heal', src: m.id, target: a, amt });
         }
@@ -1272,6 +1478,7 @@ export function crewTurn(state, rng) {
     if (m.cls === 'ravager') dmg *= 1 + 1.2 * (1 - m.hp / m.maxHp);
     if (m.cls === 'lancer' && state.round === 0) dmg *= 1.65;
     if (m.cls === 'dragoon' && state.round === 0) dmg *= 2.4;
+    if (mb.firstRound > 0 && state.round === 0) dmg *= (1 + mb.firstRound);
 
     // Crits
     let critChance = 0;
@@ -1279,7 +1486,7 @@ export function crewTurn(state, rng) {
     if (m.cls === 'sniper') critChance = 1.0;
     if (m.cls === 'ravager') critChance += 0.25;
     if (rb.specials.has('spearCrit')) critChance += 0.30;
-    critChance = Math.min(1, critChance + gearAffixSum(m, 'crit'));
+    critChance = Math.min(1, critChance + mb.crit + cb.crit + gearAffixSum(m, 'crit'));
     if (critChance > 0 && rng() < critChance) dmg *= (m.cls === 'sniper' ? 2.2 : 1.8);
 
     const proj = c.ranged ? (classRoot(m.cls) === 'mage' ? (m.cls === 'frostmage' || m.cls === 'glacierwarden' ? 'ice' : m.cls === 'stormcaller' ? 'bolt' : 'fire') : 'arrow') : null;
@@ -1337,7 +1544,7 @@ export function crewTurn(state, rng) {
       }
     }
     // Lifesteal (Wildheart or Berserker Legendary)
-    const ls = (m.cls === 'wildheart' ? 0.30 : 0) + (rb.specials.has('zerkLifesteal') ? 0.20 : 0) + (state.bonus?.ksMight ? 0.10 : 0) + gearAffixSum(m, 'lifesteal');
+    const ls = (m.cls === 'wildheart' ? 0.30 : 0) + (rb.specials.has('zerkLifesteal') ? 0.20 : 0) + (state.bonus?.ksMight ? 0.10 : 0) + mb.lifesteal + cb.lifesteal + gearAffixSum(m, 'lifesteal');
     if (ls > 0 && m.alive && m.hp < m.maxHp) {
       const amt = Math.min(m.maxHp - m.hp, dmg * ls);
       m.hp += amt;
@@ -1401,7 +1608,9 @@ export function damageMember(state, c, dmg, events, src) {
   const cc = CLASSES[c.cls];
   // Duelist dodge check
   const rb = relicBonusesFor(state.relics, c.cls);
-  const dodge = Math.min(0.65, (cc?.dodge || 0) + (rb.specials.has('duelistDodge') ? 0.15 : 0) + gearAffixSum(c, 'dodge'));
+  const mbD = masteryBonusesFor(state.saveRef, c.cls);
+  const cbD = classTreeBonusesFor(state.saveRef, c.cls);
+  const dodge = Math.min(0.65, (cc?.dodge || 0) + (rb.specials.has('duelistDodge') ? 0.15 : 0) + mbD.dodge + cbD.dodge + gearAffixSum(c, 'dodge'));
   if (dodge > 0 && combatRandom(state) < dodge) {
     events.push({ type: 'dodge', target: c, side: 'crew' });
     if ((c.cls === 'swashbuckler' || c.cls === 'corsair') && src && src.alive) {
@@ -1555,7 +1764,7 @@ export function makeStallOffers(state, rng, eliteLoot = false) {
   const offers = [];
 
   // Recruit appears roughly every 3rd stall (fights 2, 5, 8, 11, ...)
-  const recruitDue = (f - (state.lastRecruitOffer || -1)) >= 3;
+  const recruitDue = state.team.length < 3 || (f - (state.lastRecruitOffer ?? -3)) >= 2;
   if (eliteLoot) {
     const minRar = (b.eliteHunter || 0) > 0 ? 2 : 1; // Rare+, or Epic+ with Elite Hunter!
     const g = rollGear(f, (b.quality || 0) + 1, rng, minRar);
@@ -1567,7 +1776,7 @@ export function makeStallOffers(state, rng, eliteLoot = false) {
     state.lastRecruitOffer = f;
   }
 
-  const atkPct = Math.round(10 * (b.stall || 1));
+  const atkPct = Math.round(15 * (b.stall || 1));
   const healPct = Math.round(45 * (b.stall || 1));
 
   const generators = [
@@ -1575,11 +1784,11 @@ export function makeStallOffers(state, rng, eliteLoot = false) {
     () => ({ kind: 'healAll', ico: '✚', title: 'Field Healer', sub: `Heal all +${healPct}% & revive fallen`, val: healPct / 100, cls: 'recruit' }),
     () => rollGear(f, b.quality, rng, 0),
     () => {
-      const val = Math.round((16 + f * 1.8) * (1 + b.quality * 0.15));
+      const val = Math.round((22 + f * 2.2) * (1 + b.quality * 0.15));
       return { kind: 'hp', val, ico: '❤️', title: '+' + val + ' Max HP', sub: 'Boosts one unit + heals', cls: 'up' };
     },
     () => {
-      const val = +(3.5 + f * 0.35 + b.quality * 0.7).toFixed(1);
+      const val = +(4.8 + f * 0.45 + b.quality * 0.8).toFixed(1);
       return { kind: 'atk', val, ico: '⚔️', title: '+' + val + ' Base ATK', sub: 'Boosts one unit permanently', cls: 'up' };
     },
     () => {
@@ -1622,6 +1831,18 @@ export function applyOffer(state, offer, member = null) {
   const b = state.bonus;
   if (offer.kind === 'atkBuff') {
     state.atkBuff = +(state.atkBuff + offer.val).toFixed(2);
+    return { ok: true };
+  }
+  if (offer.kind === 'treasureCrowns') {
+    state.eventCrowns = (state.eventCrowns || 0) + (offer.crowns || 25);
+    grantXp(state, offer.xp || 18);
+    return { ok: true };
+  }
+  if (offer.kind === 'treasureHoard') {
+    state.atkBuff = +(state.atkBuff + (offer.val || 0.15)).toFixed(2);
+    for (const c of [...state.team, ...(state.bench || [])]) {
+      if (c.alive) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.30);
+    }
     return { ok: true };
   }
   if (offer.kind === 'healAll') {
@@ -1845,4 +2066,244 @@ export function applyRoadEvent(state, ev, idx, rng = Math.random) {
     return { msg: '+16 XP & +15 Shield!' };
   }
   return { msg: 'Onward!' };
+}
+
+
+// ---------- Parchment Biome Map (v1.0: branching 10-layer DAG converging on the Boss) ----------
+export const MAP_NODE_TYPES = {
+  fight:    { id: 'fight',    ico: '⚔️', label: 'Fight',    desc: 'Battle a band of monsters for XP & Crowns.' },
+  elite:    { id: 'elite',    ico: '☠️', label: 'Elite',    desc: 'Tougher modified camp. Bonus Crowns, Epic+ loot & relic odds.' },
+  stall:    { id: 'stall',    ico: '🏪', label: 'Market',   desc: 'Free Market Stall: pick upgrades, gear, heals or recruits.' },
+  event:    { id: 'event',    ico: '❓', label: 'Event',    desc: 'A roadside encounter with tactical choices.' },
+  shrine:   { id: 'shrine',   ico: '⛩️', label: 'Shrine',   desc: 'Ancient altar offering powerful blessings at a price.' },
+  treasure: { id: 'treasure', ico: '💰', label: 'Loot', desc: 'A hidden chest: claim free Rare+ gear, Crowns or warband buffs.' },
+  boss:     { id: 'boss',     ico: '👑', label: 'Boss',     desc: 'Biome Boss! Defeat to claim a Class Relic and enter the next biome.' },
+};
+
+export function generateBiomeMap(act, rng) {
+  const biome = BIOMES[act % BIOMES.length];
+  const rowLayouts = [
+    ['fight', 'fight', 'fight'],                 // Row 0: Entry fights
+    ['stall', 'fight', 'event'],                 // Row 1: Early stall / fight / event
+    ['fight', 'treasure', 'fight'],              // Row 2: Combat or treasure
+    ['elite', 'fight', 'stall'],                 // Row 3: First Elite option
+    ['shrine', 'event', 'fight'],                // Row 4: Mid-biome Shrine / Event / Fight
+    ['fight', 'stall', 'treasure'],              // Row 5: Mid-biome Stall / Treasure
+    ['elite', 'fight', 'shrine'],                // Row 6: Second Elite / Shrine
+    ['fight', 'event', 'fight'],                 // Row 7: Late biome clash
+    ['stall', 'shrine'],                         // Row 8: Pre-boss prep (guaranteed Stall!)
+    ['boss'],                                    // Row 9: Biome Boss
+  ];
+
+  const shuffle = (arr) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+
+  const nodes = [];
+  const rows = [];
+  let nid = 0;
+
+  for (let r = 0; r < rowLayouts.length; r++) {
+    let types = rowLayouts[r];
+    if (r === 0) {
+      types = rng() < 0.5 ? ['fight', 'fight'] : ['fight', 'fight', 'fight'];
+    } else if (r >= 1 && r <= 7) {
+      types = shuffle(types);
+      if (r !== 1 && r !== 3 && rng() < 0.25) types = types.slice(0, 2);
+    } else if (r === 8) {
+      types = rng() < 0.5 ? ['stall', 'shrine'] : ['shrine', 'stall'];
+    }
+
+    const rowIds = [];
+    const count = types.length;
+    for (let i = 0; i < count; i++) {
+      const id = 'n' + (nid++);
+      const baseX = count === 1 ? 50 : count === 2 ? (i === 0 ? 30 : 70) : (i === 0 ? 20 : i === 1 ? 50 : 80);
+      const jitter = count === 1 ? 0 : Math.round((rng() - 0.5) * 8);
+      const node = {
+        id,
+        row: r,
+        col: i,
+        x: Math.max(14, Math.min(86, baseX + jitter)),
+        type: types[i],
+        fightNo: act * 10 + r + 1,
+        next: [],
+      };
+      nodes.push(node);
+      rowIds.push(id);
+    }
+    rows.push(rowIds);
+  }
+
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  for (let r = 0; r < rows.length - 1; r++) {
+    const cur = rows[r].map(id => byId[id]);
+    const nxt = rows[r + 1].map(id => byId[id]);
+    if (nxt.length === 1) {
+      for (const a of cur) a.next.push(nxt[0].id);
+      continue;
+    }
+    const incoming = new Set();
+    for (const a of cur) {
+      const sorted = nxt.slice().sort((u, v) => Math.abs(u.x - a.x) - Math.abs(v.x - a.x));
+      a.next.push(sorted[0].id);
+      incoming.add(sorted[0].id);
+      if (sorted[1] && Math.abs(sorted[1].x - a.x) <= 46 && rng() < 0.62) {
+        a.next.push(sorted[1].id);
+        incoming.add(sorted[1].id);
+      }
+    }
+    for (const b of nxt) {
+      if (incoming.has(b.id)) continue;
+      const closest = cur.slice().sort((u, v) => Math.abs(u.x - b.x) - Math.abs(v.x - b.x))[0];
+      if (!closest.next.includes(b.id)) closest.next.push(b.id);
+    }
+  }
+
+  return {
+    act,
+    biomeName: biome.name,
+    rows,
+    nodes,
+    currentNodeId: null,
+    pendingNodeId: null,
+    visited: [],
+  };
+}
+
+export function mapNodeById(map, id) {
+  return map?.nodes?.find(n => n.id === id) || null;
+}
+
+export function reachableMapNodes(map) {
+  if (!map || !map.rows?.length) return [];
+  if (!map.currentNodeId) return map.rows[0].slice();
+  const cur = mapNodeById(map, map.currentNodeId);
+  return cur ? cur.next.slice() : [];
+}
+
+// ---------- Shrines (Blessing / Curse Trades) ----------
+export const SHRINES = [
+  {
+    id: 'war_altar', ico: '⛩️', title: 'Altar of War',
+    text: 'An iron brazier blazes beside a carved sword. The inscription promises battle-fury to those who bleed.',
+    choices: [
+      { label: '🔥 Blood Blessing (+25% Warband ATK, lose 25% current HP)', tag: 'risk' },
+      { label: '🛡️ Iron Vow (+40 Shield next fight & +30 Base HP to all, -6% ATK)', tag: 'reward' },
+      { label: '🚶 Bow and depart', tag: 'safe' },
+    ],
+  },
+  {
+    id: 'youth_fountain', ico: '⛲', title: 'Shrine of Renewal',
+    text: 'Clear spring water pools in a mossy basin. Drinking restores broken bones, or tempers the mind.',
+    choices: [
+      { label: '💧 Full Restoration (Full heal & revive fallen, -10% Warband ATK)', tag: 'heal' },
+      { label: '✨ Sacred Vigour (+32 XP to every unit, lose 18% current HP)', tag: 'risk' },
+      { label: '🚶 Leave the basin undisturbed', tag: 'safe' },
+    ],
+  },
+  {
+    id: 'fortune_shrine', ico: '🏺', title: 'Shrine of Fortune',
+    text: 'Golden chalices gleam atop a weathered stone plinth. The spirits demand a toll of vitality.',
+    choices: [
+      { label: '👑 Golden Tithe (+30 bonus Crowns & +15% Warband ATK, lose 20% HP)', tag: 'risk' },
+      { label: '🏺 Relic Offering (Claim a random Class Relic, lose 28% current HP)', tag: 'risk' },
+      { label: '🚶 Keep walking', tag: 'safe' },
+    ],
+  },
+  {
+    id: 'titan_forge', ico: '⚒️', title: 'Forge of Titans',
+    text: 'Spectral bellows fan white-hot coals. Any blade or helm thrust inside emerges mightier.',
+    choices: [
+      { label: '⚔️ Tempered Blades (+6 Base ATK to all units, lose 22% current HP)', tag: 'risk' },
+      { label: '🪖 Tempered Helms (+35 Base HP to all & heal +20%, -5% Warband ATK)', tag: 'reward' },
+      { label: '🚶 Step away from the heat', tag: 'safe' },
+    ],
+  },
+];
+
+export function pickShrine(state, rng) {
+  const seen = state.seenShrines || [];
+  const pool = SHRINES.filter(x => !seen.includes(x.id));
+  const list = pool.length ? pool : SHRINES;
+  const sh = list[Math.floor(rng() * list.length)];
+  if (!state.seenShrines) state.seenShrines = [];
+  state.seenShrines.push(sh.id);
+  return sh;
+}
+
+export function applyShrine(state, sh, idx, rng = Math.random) {
+  if (!sh || idx === 2) return { msg: 'You depart the shrine.' };
+  const all = [...state.team, ...(state.bench || [])];
+  if (sh.id === 'war_altar') {
+    if (idx === 0) {
+      hurtCrewPct(state, 0.25);
+      state.atkBuff = +(state.atkBuff + 0.25).toFixed(2);
+      return { msg: 'Blood Blessing: +25% Warband ATK!' };
+    }
+    state.shield = (state.shield || 0) + 40;
+    for (const m of all) m.bonusHp += 30;
+    state.atkBuff = Math.max(0.75, +(state.atkBuff - 0.06).toFixed(2));
+    recalcAll(state);
+    return { msg: 'Iron Vow: +40 Shield & +30 Base HP to all!' };
+  }
+  if (sh.id === 'youth_fountain') {
+    if (idx === 0) {
+      for (const c of all) { c.alive = true; c.hp = c.maxHp; }
+      state.atkBuff = Math.max(0.75, +(state.atkBuff - 0.10).toFixed(2));
+      return { msg: 'Crew fully restored (-10% ATK)!' };
+    }
+    hurtCrewPct(state, 0.18);
+    grantXp(state, 32);
+    return { msg: 'Sacred Vigour: +32 XP to every unit!' };
+  }
+  if (sh.id === 'fortune_shrine') {
+    if (idx === 0) {
+      hurtCrewPct(state, 0.20);
+      state.eventCrowns = (state.eventCrowns || 0) + 30;
+      state.atkBuff = +(state.atkBuff + 0.15).toFixed(2);
+      return { msg: 'Golden Tithe: +30 Crowns & +15% ATK!' };
+    }
+    hurtCrewPct(state, 0.28);
+    const choices = makeRelicChoices(state, rng);
+    const r = choices[0];
+    state.relics.push(r);
+    recalcAll(state);
+    return { msg: 'Shrine Relic: ' + r.ico + ' ' + r.name + '!', relic: r };
+  }
+  if (sh.id === 'titan_forge') {
+    if (idx === 0) {
+      hurtCrewPct(state, 0.22);
+      for (const m of all) m.bonusAtk += 6;
+      recalcAll(state);
+      return { msg: 'Tempered Blades: +6 Base ATK to all!' };
+    }
+    for (const m of all) {
+      m.bonusHp += 35;
+      if (m.alive) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.20);
+    }
+    state.atkBuff = Math.max(0.75, +(state.atkBuff - 0.05).toFixed(2));
+    recalcAll(state);
+    return { msg: 'Tempered Helms: +35 Base HP & +20% Heal!' };
+  }
+  return { msg: 'Onward!' };
+}
+
+// ---------- Treasure Chest Offers (Pick 1 of 3 free loots) ----------
+export function makeTreasureOffers(state, rng) {
+  const f = state.fightNo;
+  const b = state.bonus;
+  const gear = rollGear(f, (b.quality || 0) + 1, rng, 1);
+  const crowns = 22 + f * 2;
+  const xp = 18 + Math.floor(f * 1.2);
+  return [
+    gear,
+    { kind: 'treasureCrowns', crowns, xp, ico: '👑', title: '+' + crowns + ' Crowns & +' + xp + ' XP', sub: 'Instant Royal Treasury & crew XP', cls: 'up' },
+    { kind: 'treasureHoard', val: 0.15, ico: '💎', title: '+15% ATK & +30% Heal', sub: 'Permanent warband buff & field mend', cls: 'recruit' },
+  ];
 }

@@ -1,9 +1,14 @@
-# Crown Crew (v0.9.1)
+# Crown Crew (v1.0)
 
 A cartoon medieval 3D warband roguelike for phone browsers, designed by Bradley Errock.
 
 - **Live game:** https://crown-crew.onrender.com
 - **Run locally:** `npm start` (serves `./public` on port 8000)
+
+## What's in v1.0
+- Parchment Biome Map: branching 10-layer node graph per biome (Fights, Elites, Market Stalls, Road Events, Shrines, Treasure Chests & Biome Boss), viewable anytime from the HUD and saved in the current run.
+- 10-Rank Class Mastery: all 10 base classes progress to Rank 10 with permanent subclass-aligned Perk choices at Ranks 6 & 8.
+- Class-Support Skill Tree Nodes: 10 dedicated class-support nodes across the 5 themed branches so every class has tree support.
 
 ## What's in v0.9.1
 - Speed controls on every in-game menu.
