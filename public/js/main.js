@@ -1,4 +1,4 @@
-// Crown Crew v0.8 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
+// Crown Crew v0.9 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
 // boss relics (4 rarities + Legendary specials), reserve bench & dismiss, 6 full 3-tier class trees.
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
@@ -199,7 +199,7 @@ function newRun() {
   run = {
     z: 0, x: 0, dist: 0,
     team: [], bench: [], relics: [],
-    bonus: b,
+    bonus: b, saveRef: save, lastStandMul: 1,
     atkBuff: 1, shield: 0,
     fightNo: 1, fightsWon: 0, kills: 0, bosses: 0, elites: 0, eventCrowns: 0,
     nextFightDist: 24,
@@ -502,14 +502,17 @@ function winFight() {
   }
 
   const elite = D.isEliteFight(run.fightNo);
+  D.grantMasteryXp(save, run, boss ? 25 : elite ? 15 : 10);
+  persist();
+  const eliteRelicOdds = 0.30 + (run.bonus.eliteHunter || 0) * 0.15;
   if (elite) {
     run.elites++;
     run.eliteStallBonus = true;
-    banner('☠️ Elite Cleared! +15 👑 & Bonus Stall Loot!', 1.6);
+    banner('☠️ Elite Cleared! +' + (15 + (run.bonus.eliteHunter || 0) * 10) + ' 👑 & Bonus Stall Loot!', 1.6);
   }
   if (boss) {
     showRelicPick(true);
-  } else if (elite && rng() < 0.30) {
+  } else if (elite && rng() < eliteRelicOdds) {
     showRelicPick(false);
   } else {
     processQueue(() => marchToNextStall(false));
@@ -608,7 +611,7 @@ function openMarketStall(picks = 2, heading = '🏪 Market Stall') {
   run.marketVisited = true;
   const eliteBonus = !!run.eliteStallBonus && heading === '🏪 Market Stall';
   run.eliteStallBonus = false;
-  const totalPicks = eliteBonus ? picks + 1 : picks;
+  const totalPicks = picks + (eliteBonus ? 1 : 0) + (run.bonus.ksFortune && heading !== '🧰 War Chest' ? 1 : 0);
   run.offers = D.makeStallOffers(run, rng, eliteBonus);
   run.picksTotal = totalPicks;
   run.picksLeft = totalPicks;
@@ -690,7 +693,13 @@ function finishOfferPick(i) {
 
 function gearText(m) {
   const g = [];
-  for (const k of ['sword', 'shield', 'helmet']) if (m.gear[k]) g.push(D.GEAR[k].ico + D.QUALITY[m.gear[k].q].name[0]);
+  for (const k of ['sword', 'shield', 'helmet']) {
+    const it = m.gear[k];
+    if (!it) continue;
+    const tName = (D.GEAR_TIERS[it.q] || D.GEAR_TIERS[0]).name[0];
+    const rDot = it.rarity === 'legendary' ? '★' : it.rarity === 'epic' ? '◆' : it.rarity === 'rare' ? '●' : '';
+    g.push(D.GEAR[k].ico + tName + rDot);
+  }
   return g.join(' ');
 }
 
@@ -877,7 +886,15 @@ function renderFormation() {
   if (tip) {
     if (selM) {
       const cl = D.CLASSES[selM.cls];
-      tip.innerHTML = `<b>${cl.ico} ${cl.name} (Lv ${selM.level})</b> — ⚡ <b>${cl.skill.name}:</b> ${cl.skill.desc}`;
+      const gList = ['sword', 'shield', 'helmet'].map(k => {
+        const it = selM.gear[k];
+        if (!it) return null;
+        const tn = (D.GEAR_TIERS[it.q] || D.GEAR_TIERS[0]).name;
+        const rn = D.GEAR_RARITIES[it.rarity || 'common']?.name || 'Common';
+        const af = it.affixes?.length ? ' (' + it.affixes.map(a => a.text).join(', ') + ')' : '';
+        return `${D.GEAR[k].ico} ${tn} ${D.GEAR[k].name} [${rn}]${af}`;
+      }).filter(Boolean).join(' · ');
+      tip.innerHTML = `<b>${cl.ico} ${cl.name} (Lv ${selM.level})</b> — ⚡ <b>${cl.skill.name}:</b> ${cl.skill.desc}${gList ? '<br><span style="color:#b8dcff">' + gList + '</span>' : ''}`;
     } else {
       tip.textContent = 'Tap a unit to see its class skill, or tap two slots to swap.';
     }
@@ -1021,7 +1038,7 @@ function skipToNextStop() {
 
 // ---------------- End of run ----------------
 function finishRun() {
-  const res = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses, elites: run.elites }, run.bonus.crowns);
+  const res = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses, elites: run.elites, eliteCrownBonus: (run.bonus.eliteHunter || 0) * 10, ksFortune: run.bonus.ksFortune }, run.bonus.crowns);
   res.total += (run.eventCrowns || 0);
   save.crowns += res.total;
   save.runs++;
@@ -1082,7 +1099,7 @@ function updateHud() {
   if (!run) return;
   $('hudCrew').textContent = '👥 ' + crewAlive() + '/' + run.team.length + (run.bench.length ? ' (+' + run.bench.length + ')' : '');
   $('hudFight').textContent = (isBossFight(run.fightNo) ? '👑 ' : D.isEliteFight(run.fightNo) ? '☠️ ' : '') + 'Fight ' + run.fightNo;
-  const est = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses }, run.bonus.crowns).total;
+  const est = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses, elites: run.elites, eliteCrownBonus: (run.bonus.eliteHunter || 0) * 10, ksFortune: run.bonus.ksFortune }, run.bonus.crowns).total;
   $('hudCrowns').textContent = '👑 ' + est;
   $('btnTravelSpeed').textContent = '🏃 ' + run.travelSpeed + 'x';
   $('btnFightSpeed').textContent = '⚔️ ' + run.fightSpeed + 'x';
@@ -1199,17 +1216,53 @@ function buySelectedNode() {
   return false;
 }
 
+let activeBranch = 'might';
+let activeProgTab = 'tree'; // 'tree' | 'mastery'
+
+function setProgTab(tab) {
+  activeProgTab = tab;
+  $('tabTree').classList.toggle('active', tab === 'tree');
+  $('tabMastery').classList.toggle('active', tab === 'mastery');
+  $('branchTabs').classList.toggle('hidden', tab !== 'tree');
+  $('treeScroll').classList.toggle('hidden', tab !== 'tree');
+  $('treeTip').classList.toggle('hidden', tab !== 'tree');
+  $('masteryPanel').classList.toggle('hidden', tab !== 'mastery');
+  if (tab === 'tree') renderTree();
+  else renderMastery();
+}
+
+function setTreeBranch(branchId) {
+  activeBranch = branchId;
+  const firstInBranch = TREE.find(n => n.branch === branchId);
+  if (firstInBranch) selectedNodeId = firstInBranch.id;
+  renderTree();
+  updateTreeTooltip(selectedNodeId);
+}
+
+function renderBranchTabs() {
+  const el = $('branchTabs');
+  el.innerHTML = D.TREE_BRANCHES.map(b =>
+    `<button class="btab${b.id === activeBranch ? ' active' : ''}" data-b="${b.id}">${b.ico} ${b.name}</button>`
+  ).join('');
+  el.querySelectorAll('.btab').forEach(btn => {
+    btn.addEventListener('click', () => setTreeBranch(btn.dataset.b));
+  });
+}
+
 function renderTree() {
   $('treeCrowns').textContent = '👑 ' + save.crowns;
+  renderBranchTabs();
+  const branchNodes = TREE.filter(n => n.branch === 'all' || n.branch === activeBranch);
   const tree = $('tree');
-  const rows = Math.max(...TREE.map(n => n.row)) + 1;
+  const rows = Math.max(...branchNodes.map(n => n.row)) + 1;
   const rowH = 104;
-  tree.style.height = rows * rowH + 10 + 'px';
+  tree.style.height = rows * rowH + 14 + 'px';
   const pos = (n) => ({ x: 18 + n.col * 32, y: n.row * rowH + 10 });
-  let svg = '<svg viewBox="0 0 100 ' + (rows * rowH + 10) + '" preserveAspectRatio="none">';
-  for (const n of TREE) {
+  let svg = '<svg viewBox="0 0 100 ' + (rows * rowH + 14) + '" preserveAspectRatio="none">';
+  for (const n of branchNodes) {
     for (const r of n.req) {
-      const p = TREE.find(q => q.id === r);
+      const p = branchNodes.find(q => q.id === r);
+      if (!p) continue;
       const a = pos(p), b = pos(n);
       const on = levelOf(save, r) > 0;
       svg += `<line x1="${a.x}" y1="${a.y + 40}" x2="${b.x}" y2="${b.y + 40}" stroke="${on ? '#e8c36a' : '#7a6a55'}" stroke-width="1.2" vector-effect="non-scaling-stroke" />`;
@@ -1217,11 +1270,12 @@ function renderTree() {
   }
   svg += '</svg>';
   let html = svg;
-  for (const n of TREE) {
+  for (const n of branchNodes) {
     const st = nodeState(save, n);
     const p = pos(n);
     let cls = 'node';
     if (n.unit) cls += ' unit';
+    if (n.keystone) cls += ' keystone';
     if (st.state === 'maxed') cls += ' maxed';
     else if (st.state === 'locked' || st.state === 'achievement') cls += ' locked';
     else if (st.state === 'buyable') cls += ' avail';
@@ -1231,7 +1285,7 @@ function renderTree() {
     else if (st.state === 'locked') label = '🔒 Locked';
     else if (st.state === 'achievement') label = '🔒 ' + D.ACH_TEXT[n.achievement];
     else label = '👑 ' + st.cost;
-    const lvl = n.max > 1 ? `<div class="nl">Lv ${st.lvl}/${n.max}</div>` : '';
+    const lvl = n.max > 1 ? `<div class="nl">Lv ${st.lvl}/${n.max}</div>` : (n.keystone ? '<div class="nl">KEYSTONE</div>' : '');
     html += `<button class="${cls}" data-id="${n.id}" style="left:${p.x}%;top:${p.y}px"><div class="ni">${n.icon}</div><div class="nn">${n.name}</div>${lvl}<div class="nc">${label}</div></button>`;
   }
   tree.innerHTML = html;
@@ -1255,19 +1309,50 @@ function renderTree() {
   });
 }
 
-function selectTreeNode(id) { selectedNodeId = id; renderTree(); updateTreeTooltip(id); }
-function openTree(from) {
+function renderMastery() {
+  $('treeCrowns').textContent = '👑 ' + save.crowns;
+  const el = $('masteryPanel');
+  el.innerHTML = D.BASE_CLASSES.map(cls => {
+    const c = D.CLASSES[cls];
+    const e = D.masteryEntry(save, cls);
+    const next = D.MASTERY_RANKS[e.rank];
+    const pct = next ? Math.min(100, Math.round((e.xp / next.xp) * 100)) : 100;
+    const canBuy = next && e.xp >= next.xp && save.crowns >= next.cost;
+    const btnHtml = next
+      ? `<button class="mast-btn" data-cls="${cls}" ${canBuy ? '' : 'disabled'}>Rank ${e.rank + 1}<br>👑 ${next.cost}</button>`
+      : `<button class="mast-btn" disabled>MAX</button>`;
+    const sub = next ? `XP ${e.xp}/${next.xp} · Next: ${next.desc}` : `XP ${e.xp} · Mastered! (+20% HP/ATK, +30% skill, +5 charge, +35% relics)`;
+    return `<div class="mast-card" data-cls="${cls}"><div class="mi">${c.ico}</div><div class="mg"><div class="mn"><span>${c.name}</span><span>Rank ${e.rank}/5</span></div><div class="md">${sub}</div><div class="mast-bar"><i style="width:${pct}%"></i></div></div>${btnHtml}</div>`;
+  }).join('');
+  el.querySelectorAll('.mast-btn[data-cls]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const r = D.buyMasteryRank(save, btn.dataset.cls);
+      if (r.ok) { persist(); AudioFX.buy(); renderMastery(); }
+    });
+  });
+}
+
+function selectTreeNode(id) {
+  const n = TREE.find(q => q.id === id);
+  if (n && n.branch && n.branch !== 'all') activeBranch = n.branch;
+  selectedNodeId = id;
+  renderTree();
+  updateTreeTooltip(id);
+}
+function openTree(from, tab = 'tree') {
   treeReturn = from;
   hideAllScreens();
   selectedNodeId = selectedNodeId || 'root';
-  renderTree();
+  setProgTab(tab);
   updateTreeTooltip(selectedNodeId);
   show('screen-tree');
 }
 
 // ---------------- Buttons ----------------
 $('btnPlay').addEventListener('click', () => { AudioFX.unlock(); startRun(); });
-$('btnTree').addEventListener('click', () => openTree('menu'));
+$('btnTree').addEventListener('click', () => openTree('menu', 'tree'));
+$('tabTree').addEventListener('click', () => setProgTab('tree'));
+$('tabMastery').addEventListener('click', () => setProgTab('mastery'));
 $('btnTipBuy').addEventListener('click', () => buySelectedNode());
 $('btnTreeBack').addEventListener('click', () => {
   hide('screen-tree');
@@ -1697,6 +1782,9 @@ window.__cc = {
   closeFormation,
   selectTreeNode,
   buySelectedNode,
+  setTreeBranch,
+  setProgTab,
+  buyMasteryRank: (cls) => { const r = D.buyMasteryRank(save, cls); if (r.ok) { persist(); renderMastery(); } return r; },
   setSimScale: (n) => { simScale = n; },
   jumpToFight: (n) => { if (!run) return; run.fightNo = n; run.bossSwapped = false; run.marketVisited = true; run.nextFightDist = run.dist + 5; run.monsters = []; prepareEncounter(); },
   addXp: (n) => { if (run) { D.grantXp(run, n); for (const m of allMembers()) if (D.nextChoicesFor(m) && !run.queue.includes(m.id)) run.queue.push(m.id); } },

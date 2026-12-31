@@ -167,9 +167,10 @@ function makeCrown() {
   return g;
 }
 
-function makeGearBadge(kind, q) {
-  const cols = ['#cd7f32', '#dbe4f0', '#f5cb42'];
-  const col = cols[q] || cols[0];
+function makeGearBadge(kind, q, rarity = 'common') {
+  const tierCols = ['#a67c52', '#c0cbd6', '#7ea8cc', '#f2c94c', '#6ef5ff'];
+  const rarCols = { rare: '#5ab4ff', epic: '#c678ff', legendary: '#ffd24a' };
+  const col = rarCols[rarity] || tierCols[q] || tierCols[0];
   if (kind === 'shield') {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.07, 8), pMat(col));
     m.rotation.x = Math.PI / 2;
@@ -351,21 +352,21 @@ export class KayKitRig {
 
   syncGear(gear) {
     if (!gear || !this.model) return;
-    const sig = (gear.sword ? 'S' + gear.sword.q : '') + (gear.shield ? 'D' + gear.shield.q : '') + (gear.helmet ? 'H' + gear.helmet.q : '');
+    const sig = (gear.sword ? 'S' + gear.sword.q + (gear.sword.rarity || '') : '') + (gear.shield ? 'D' + gear.shield.q + (gear.shield.rarity || '') : '') + (gear.helmet ? 'H' + gear.helmet.q + (gear.helmet.rarity || '') : '');
     if (sig === this.gearSig) return;
     this.gearSig = sig;
     for (const n of this.gearNodes) if (n.parent) n.parent.remove(n);
     this.gearNodes = [];
     if (gear.sword && this.handR) {
-      const b = makeGearBadge('sword', gear.sword.q);
+      const b = makeGearBadge('sword', gear.sword.q, gear.sword.rarity);
       this.handR.add(b); this.gearNodes.push(b);
     }
     if (gear.shield && this.handL && this.cls !== 'knight' && this.cls !== 'paladin') {
-      const b = makeGearBadge('shield', gear.shield.q);
+      const b = makeGearBadge('shield', gear.shield.q, gear.shield.rarity);
       this.handL.add(b); this.gearNodes.push(b);
     }
     if (gear.helmet && this.headNode && this.cls !== 'knight' && this.cls !== 'paladin') {
-      const b = makeGearBadge('helmet', gear.helmet.q);
+      const b = makeGearBadge('helmet', gear.helmet.q, gear.helmet.rarity);
       this.headNode.add(b); this.gearNodes.push(b);
     }
   }

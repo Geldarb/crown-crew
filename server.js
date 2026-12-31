@@ -46,4 +46,4 @@ http.createServer((req, res) => {
       res.end(data);
     }
   });
-}).listen(process.env.PORT || 8000, () => console.log('Crown Crew v0.8 serving'));
+}).listen(process.env.PORT || 8000, () => console.log('Crown Crew v0.9 serving'));
