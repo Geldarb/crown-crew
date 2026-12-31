@@ -892,7 +892,21 @@ export class MonsterRig {
   }
 }
 
-export function createMonsterRig(kind, armoured = false) {
+export function createMonsterRig(kind, armoured = false, eliteColor = null) {
+  const rig = _createMonsterRigInner(kind, armoured);
+  if (eliteColor) {
+    const aura = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.88, 18),
+      new THREE.MeshBasicMaterial({ color: eliteColor, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false })
+    );
+    aura.rotation.x = -Math.PI / 2;
+    aura.position.y = 0.05;
+    rig.root.add(aura);
+    rig.eliteAura = aura;
+  }
+  return rig;
+}
+function _createMonsterRigInner(kind, armoured = false) {
   if (kind === 'skeleton') return createSkeletonRig(armoured);
   if (kind === 'bandit') {
     return new KayKitRig('rogue', {

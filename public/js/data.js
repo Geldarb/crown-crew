@@ -1,9 +1,9 @@
-// Crown Crew v0.7: data, saving/migration, 6 class trees (lvl 5/10/15), relics,
+// Crown Crew v0.8: data, saving/migration, 6 class trees (lvl 5/10/15), relics,
 // market stalls (pick 2 of 4), reserve bench, and pure battle engine (no DOM, no Three.js).
 
-export const VERSION = 'v0.7';
+export const VERSION = 'v0.8';
 export const SAVE_KEY = 'crowncrew.save.v1';
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const SKILL_MAX = 100;
 export const SKILL_GAIN = 25;
 export const MAX_TEAM = 5;
@@ -215,17 +215,27 @@ export function nextChoicesFor(m) {
 }
 
 export const MONSTERS = {
-  goblin:        { name: 'Goblin',          hp: 12,  atk: 2.5, swarm: true, r: 0.45 },
-  troll:         { name: 'Troll',           hp: 60,  atk: 9,   big: true,   r: 1.0 },
-  skeleton:      { name: 'Skeleton Archer', hp: 16,  atk: 5,   ranged: true, r: 0.5 },
-  wolf:          { name: 'Dire Wolf',       hp: 15,  atk: 4.2, fast: true, swarm: true, r: 0.55 },
-  bandit:        { name: 'Highway Bandit',  hp: 26,  atk: 5.4, dodge: 0.28, r: 0.52 },
-  cultist:       { name: 'Dark Cultist',    hp: 28,  atk: 4.0, support: true, r: 0.55 },
-  wraith:        { name: 'Dread Wraith',    hp: 34,  atk: 6.4, dodge: 0.35, drain: true, r: 0.60 },
-  boss:          { name: 'Ogre Warlord',    hp: 580, atk: 14,  boss: true, big: true, r: 2.2 },
-  boss_witch:    { name: 'Forest Witch',    hp: 540, atk: 13,  boss: true, big: true, r: 1.8 },
-  boss_boneking: { name: 'Bone King',       hp: 620, atk: 15,  boss: true, big: true, r: 2.0 },
+  goblin:        { name: 'Goblin',          ico: '👺', hp: 12,  atk: 2.5, swarm: true, r: 0.45, desc: 'Rowdy swarm raider. Weak to Knights.' },
+  wolf:          { name: 'Dire Wolf',       ico: '🐺', hp: 15,  atk: 4.2, fast: true, swarm: true, r: 0.55, desc: 'Fast pack hunter — bites twice each turn.' },
+  skeleton:      { name: 'Skeleton Archer', ico: '💀', hp: 16,  atk: 5,   ranged: true, r: 0.5, desc: 'Shoots arrows straight at your back row.' },
+  bandit:        { name: 'Highway Bandit',  ico: '🗡️', hp: 26,  atk: 5.4, dodge: 0.28, r: 0.52, desc: 'Dodges 28% of hits and strips team shields.' },
+  troll:         { name: 'Troll',           ico: '👹', hp: 60,  atk: 9,   big: true,   r: 1.0, desc: 'Heavy bruiser with huge HP. Weak to Spearmen.' },
+  cultist:       { name: 'Dark Cultist',    ico: '🔮', hp: 28,  atk: 4.0, support: true, r: 0.55, desc: 'Heals (+18% HP) and buffs (+12% ATK) hurt allies.' },
+  wraith:        { name: 'Dread Wraith',    ico: '👻', hp: 34,  atk: 6.4, dodge: 0.35, drain: true, r: 0.60, desc: 'Dodges 35% of hits and drains 40% damage as HP.' },
+  boss:          { name: 'Ogre Warlord',    ico: '👑', hp: 580, atk: 14,  boss: true, big: true, r: 2.2, desc: 'Meadow Boss. Phase 2 (≤50% HP): Enrages & hits both rows!' },
+  boss_witch:    { name: 'Forest Witch',    ico: '🧙‍♀️', hp: 540, atk: 13,  boss: true, big: true, r: 1.8, desc: 'Dark Forest Boss. Phase 2: Summons 2 Wolves & curses ATK!' },
+  boss_boneking: { name: 'Bone King',       ico: '☠️', hp: 620, atk: 15,  boss: true, big: true, r: 2.0, desc: 'Dusk/Haunted Boss. Phase 2: Raises 2 Skeletons & powers up!' },
 };
+export const MONSTER_KEYS = Object.keys(MONSTERS);
+
+export const ELITE_MODS = {
+  armoured: { id: 'armoured', name: 'Armoured', ico: '🛡️', colour: '#66b8ff', desc: '+28% HP & takes 18% less damage.' },
+  enraged:  { id: 'enraged',  name: 'Enraged',  ico: '🔥', colour: '#ff5e42', desc: '+22% ATK with fiery aura.' },
+  vampiric: { id: 'vampiric', name: 'Vampiric', ico: '🩸', colour: '#d65cff', desc: 'Heals for 30% of damage dealt.' },
+  swift:    { id: 'swift',    name: 'Swift',    ico: '⚡', colour: '#ffe04a', desc: '+18% dodge chance & +12% ATK.' },
+};
+export const ELITE_MOD_KEYS = Object.keys(ELITE_MODS);
+export function isEliteFight(fightNo) { return fightNo >= 4 && !isBossFight(fightNo) && fightNo % 4 === 0; }
 
 export function isBossKind(k) { return k === 'boss' || k === 'boss_witch' || k === 'boss_boneking'; }
 export function bossKindForAct(act) {
@@ -460,7 +470,7 @@ function oldCost(base, level) { return Math.round(base * Math.pow(1.6, level)); 
 
 export function defaultSave() {
   return {
-    crowns: 0, tree: {}, ach: {},
+    crowns: 0, tree: {}, ach: {}, bestiary: {},
     best: 0, bestFight: 0, runs: 0,
     totalFights: 0, totalKills: 0,
     muted: false, volume: 0.7,
@@ -482,6 +492,11 @@ export function loadSave(storage) {
     d.runs = Math.max(0, Math.floor(+o.runs || 0));
     d.totalFights = Math.max(0, Math.floor(+o.totalFights || d.bestFight || 0));
     d.totalKills = Math.max(0, Math.floor(+o.totalKills || 0));
+    if (o.bestiary && typeof o.bestiary === 'object') {
+      for (const k of MONSTER_KEYS) {
+        if (o.bestiary[k]) d.bestiary[k] = { seen: !!o.bestiary[k].seen, kills: Math.max(0, Math.floor(+o.bestiary[k].kills || 0)) };
+      }
+    }
     d.muted = !!o.muted;
     d.volume = typeof o.volume === 'number' ? Math.max(0, Math.min(1, o.volume)) : 0.7;
     const oldSp = [1, 2, 4].includes(o.speed) ? o.speed : 1;
@@ -516,6 +531,13 @@ export function loadSave(storage) {
     }
   } catch (e) {}
   return d;
+}
+
+export function recordBestiary(save, kind, killed = false) {
+  if (!save.bestiary) save.bestiary = {};
+  if (!save.bestiary[kind]) save.bestiary[kind] = { seen: true, kills: 0 };
+  save.bestiary[kind].seen = true;
+  if (killed) save.bestiary[kind].kills++;
 }
 
 export function writeSave(storage, save) {
@@ -573,7 +595,7 @@ export function availableClasses(bonus) {
 export function actOf(fightNo) { return Math.floor((fightNo - 1) / 10); }
 export function isBossFight(fightNo) { return fightNo % 10 === 0; }
 
-export const DIFF = { hpPer: 0.235, atkPer: 0.142, hpAct: 0.52, atkAct: 0.38, late: 1.05, lateFrom: 10 };
+export const DIFF = { hpPer: 0.222, atkPer: 0.134, hpAct: 0.52, atkAct: 0.38, late: 1.05, lateFrom: 10 };
 
 export function enemyScale(fightNo) {
   const act = actOf(fightNo);
@@ -639,9 +661,10 @@ export function crownsFor(run, bonusMul) {
   const kills = Math.floor(run.kills * 0.5);
   const fights = run.fightsWon * 3;
   const bosses = run.bosses * 45;
-  const sub = distance + kills + fights + bosses;
+  const elites = (run.elites || 0) * 15;
+  const sub = distance + kills + fights + bosses + elites;
   const total = Math.round(sub * bonusMul);
-  return { distance, kills, fights, bosses, bonus: total - sub, total };
+  return { distance, kills, fights, bosses, elites, bonus: total - sub, total };
 }
 
 export function mulberry32(a) {
@@ -659,7 +682,7 @@ export function makeMember(slot, level = 1, bonus = { hp: 1, str: 1 }, relics = 
   const m = {
     id: nextId++, cls: 'peasant', level, xp: 0, slot, hp: 1, maxHp: 1, alive: true,
     bonusHp: 0, bonusAtk: 0, skills: [], gear: { sword: null, shield: null, helmet: null },
-    pendingChoice: false, skillCharge: 0,
+    pendingChoice: false, skillCharge: 0, stats: { dealt: 0, taken: 0, kills: 0 },
   };
   recalc(m, bonus, relics);
   m.hp = m.maxHp;
@@ -793,10 +816,15 @@ export function makeMonsters(fightNo, rng) {
   const kinds = encounterFor(fightNo, rng);
   const sc = enemyScale(fightNo);
   const armoured = actOf(fightNo) >= 1;
+  const eliteMod = isEliteFight(fightNo) ? ELITE_MOD_KEYS[Math.floor(rng() * ELITE_MOD_KEYS.length)] : null;
   return kinds.map((k, i) => {
     const m = MONSTERS[k];
-    const hp = m.hp * sc.hp * (armoured && !isBossKind(k) ? 1.3 : 1);
-    return { kind: k, hp, maxHp: hp, atk: m.atk * sc.atk * (armoured && !isBossKind(k) ? 1.15 : 1), alive: true, armoured: armoured && !isBossKind(k), enraged: false, marked: false, snared: false, burn: 0, idx: i };
+    let hp = m.hp * sc.hp * (armoured && !isBossKind(k) ? 1.3 : 1);
+    let atk = m.atk * sc.atk * (armoured && !isBossKind(k) ? 1.15 : 1);
+    if (eliteMod === 'armoured') hp *= 1.28;
+    if (eliteMod === 'enraged') atk *= 1.22;
+    if (eliteMod === 'swift') atk *= 1.12;
+    return { kind: k, hp, maxHp: hp, atk, alive: true, armoured: armoured && !isBossKind(k), eliteMod, enraged: false, marked: false, snared: false, burn: 0, idx: i };
   });
 }
 
@@ -854,7 +882,7 @@ function pickMonsterFor(m, mons, rng) {
 
 function hitMonster(state, m, t, dmg, events, proj = null) {
   // Bandit & Wraith dodge check
-  const monDodge = MONSTERS[t.kind]?.dodge || 0;
+  const monDodge = (MONSTERS[t.kind]?.dodge || 0) + (t.eliteMod === 'swift' ? 0.18 : 0);
   if (monDodge > 0 && Math.random() < monDodge) {
     events.push({ type: 'dodge', target: t, side: 'enemy' });
     return 0;
@@ -868,8 +896,11 @@ function hitMonster(state, m, t, dmg, events, proj = null) {
   if (m.cls === 'executioner' && t.hp < t.maxHp * 0.5) dmg *= 1.5;
   if (m.cls === 'headsman' && t.hp < t.maxHp * 0.5) dmg *= 1.75;
   if (t.marked) dmg *= 1.3;
+  if (t.eliteMod === 'armoured') dmg *= 0.82;
   t.hp -= dmg; t.hit = 1;
+  if (m && m.stats) m.stats.dealt += dmg;
   const killed = t.hp <= 0 && t.alive;
+  if (killed && m && m.stats) m.stats.kills++;
   if (killed) {
     t.alive = false;
     // Ember Witch burn spreads on kill
@@ -1229,6 +1260,7 @@ export function damageMember(state, c, dmg, events, src) {
   dmg *= (1 - c.def);
   if (state.shield > 0) { const absorbed = Math.min(state.shield, dmg); state.shield -= absorbed; dmg -= absorbed; if (absorbed > 0) events.push({ type: 'absorb', target: c, amt: absorbed }); }
   c.hp -= dmg; c.hit = 1;
+  if (c.stats) c.stats.taken += dmg;
   let died = c.hp <= 0 && c.alive;
   if (died) {
     if (state.bonus?.secondWind && !state.secondWindUsed) {
@@ -1239,6 +1271,7 @@ export function damageMember(state, c, dmg, events, src) {
       events.push({ type: 'revive', target: c, amt: c.hp });
     } else {
       c.alive = false; c.hp = 0;
+      if (src) state.lastKiller = MONSTERS[src.kind]?.name || src.kind;
     }
   }
   events.push({ type: 'hurt', src, target: c, dmg, died });
@@ -1315,8 +1348,9 @@ export function monsterTurn(state, rng) {
       state.shield = Math.max(0, state.shield - 8);
     }
     damageMember(state, t, hitDmg, events, mon);
-    if (mon.kind === 'wraith' && mon.alive && mon.hp < mon.maxHp) {
-      mon.hp = Math.min(mon.maxHp, mon.hp + hitDmg * 0.40);
+    const monLs = (mon.kind === 'wraith' ? 0.40 : 0) + (mon.eliteMod === 'vampiric' ? 0.30 : 0);
+    if (monLs > 0 && mon.alive && mon.hp < mon.maxHp) {
+      mon.hp = Math.min(mon.maxHp, mon.hp + hitDmg * monLs);
     }
   }
   state.round = (state.round || 0) + 1;
@@ -1338,13 +1372,20 @@ function pickQuality(fightNo, bonusQ, rng) {
   return 0;
 }
 
-export function makeStallOffers(state, rng) {
+export function makeStallOffers(state, rng, eliteLoot = false) {
   const f = state.fightNo;
   const b = state.bonus;
   const offers = [];
 
   // Recruit appears roughly every 3rd stall (fights 2, 5, 8, 11, ...)
   const recruitDue = (f - (state.lastRecruitOffer || -1)) >= 3;
+  if (eliteLoot) {
+    const k = ['sword', 'shield', 'helmet'][Math.floor(rng() * 3)];
+    const q = Math.min(2, Math.max(1, pickQuality(f, b.quality + 1, rng)));
+    const val = k === 'shield' ? +(GEAR[k].base * QUALITY[q].mul).toFixed(2) : Math.round(GEAR[k].base * QUALITY[q].mul);
+    const stat = k === 'shield' ? '+' + Math.round(val * 100) + '% DEF' : k === 'sword' ? '+' + val + ' ATK' : '+' + val + ' HP';
+    offers.push({ kind: 'gear', gear: k, q, val, ico: GEAR[k].ico, title: '⭐ ' + QUALITY[q].name + ' ' + GEAR[k].name, sub: 'Elite Loot! ' + stat + ' for one unit', cls: 'gear q' + q });
+  }
   if (recruitDue) {
     offers.push({ kind: 'recruit', ico: '🧑‍🌾', title: 'New Peasant', sub: 'Joins your team or bench!', cls: 'recruit' });
     state.lastRecruitOffer = f;
@@ -1468,4 +1509,166 @@ export function applyOffer(state, offer, member = null) {
     recalc(member, b, state.relics);
   }
   return { ok: true };
+}
+
+
+// ---------- 6 Random Road Events (v0.8 — readable tradeoffs, no coin-flip gambles) ----------
+export const ROAD_EVENTS = [
+  {
+    id: 'merchant', ico: '🧳', title: 'Travelling Merchant',
+    text: 'A cloaked peddler opens a heavy trunk of gleaming steel by the roadside. "No coin needed — just a bit of sweat and blood."',
+    choices: [
+      { label: '⚔️ Trade 20% crew HP → Gold Sword (+9 ATK) for strongest unit', tag: 'risk' },
+      { label: '⚒️ Trade 15% crew HP → +18% Warband ATK for this run', tag: 'risk' },
+      { label: '👋 Decline politely and keep marching', tag: 'safe' },
+    ],
+  },
+  {
+    id: 'shrine', ico: '⛩️', title: 'Cursed Shrine',
+    text: 'An ancient mossy altar hums with dark crimson energy. Offerings grant fierce strength — at a price.',
+    choices: [
+      { label: '🩸 Drink the Dark Wine (+28% Warband ATK, lose 25% current HP)', tag: 'risk' },
+      { label: '🔨 Shatter the Altar (+25 shield next fight & +10 bonus Crowns)', tag: 'reward' },
+      { label: '🚶 Walk past quietly', tag: 'safe' },
+    ],
+  },
+  {
+    id: 'knight', ico: '🛡️', title: 'Wounded Knight',
+    text: 'A battered knight leans against a milestone, clutching a dented shield. "Spare a bandage, friend, and my blade is yours."',
+    choices: [
+      { label: '🩹 Tend his wounds (-20% crew HP → Knight joins team/bench, or +22% ATK if full)', tag: 'recruit' },
+      { label: '🍞 Share rations (-10% crew HP → +22 XP for every unit)', tag: 'reward' },
+      { label: '🚶 Leave him to rest', tag: 'safe' },
+    ],
+  },
+  {
+    id: 'tavern', ico: '🍺', title: 'Roadside Tavern Brawl',
+    text: 'Chairs fly out of the Prancing Boar inn! The barkeep waves you in — either to break heads or buy a round.',
+    choices: [
+      { label: '🥊 Join the scrap! (+25 XP & +3 Base ATK to all, take 18% HP bruises)', tag: 'risk' },
+      { label: '🍻 Buy a round of ale (Heal entire crew +35% HP & +12 shield)', tag: 'heal' },
+      { label: '🚪 Slip past the doorway', tag: 'safe' },
+    ],
+  },
+  {
+    id: 'well', ico: '⛲', title: 'Mysterious Wishing Well',
+    text: 'Silver moonlight shimmers at the bottom of a stone well. Its waters mend every wound, though legends warn of drowsiness.',
+    choices: [
+      { label: '💧 Drink deep (Full heal & revive fallen, but -8% Warband ATK)', tag: 'heal' },
+      { label: '🏺 Drop a charm (-15% crew HP → claim a random Common/Rare class Relic)', tag: 'risk' },
+      { label: '🚶 Move on', tag: 'safe' },
+    ],
+  },
+  {
+    id: 'peddler', ico: '🎒', title: 'Lost Peddler',
+    text: 'A cartwheel lies snapped in the ditch. The frantic peddler begs for a quick escort to the next signpost.',
+    choices: [
+      { label: '🛡️ Escort him (-12% crew HP → Iron Shield +13% DEF & +12 bonus Crowns)', tag: 'reward' },
+      { label: '🗺️ Trade stories for his maps (+16 XP to all & +15 team shield)', tag: 'reward' },
+      { label: '👋 Wish him luck', tag: 'safe' },
+    ],
+  },
+];
+
+export function pickRoadEvent(state, rng) {
+  const seen = state.seenEvents || [];
+  const pool = ROAD_EVENTS.filter(e => !seen.includes(e.id));
+  const list = pool.length ? pool : ROAD_EVENTS;
+  const ev = list[Math.floor(rng() * list.length)];
+  if (!state.seenEvents) state.seenEvents = [];
+  state.seenEvents.push(ev.id);
+  return ev;
+}
+
+function hurtCrewPct(state, pct) {
+  for (const c of state.team) {
+    if (!c.alive) continue;
+    c.hp = Math.max(1, Math.round(c.hp * (1 - pct)));
+  }
+}
+
+export function applyRoadEvent(state, ev, idx, rng = Math.random) {
+  if (!ev || idx === 2) return { msg: 'You march on.' };
+  const livingTeam = teamAlive(state.team);
+  if (ev.id === 'merchant') {
+    if (idx === 0) {
+      hurtCrewPct(state, 0.20);
+      const best = livingTeam.slice().sort((a, b) => b.atk - a.atk)[0];
+      if (best) { best.gear.sword = { q: 2, val: 9 }; recalc(best, state.bonus, state.relics); }
+      return { msg: 'Equipped Gold Sword (+9 ATK)!' };
+    }
+    hurtCrewPct(state, 0.15);
+    state.atkBuff = +(state.atkBuff + 0.18).toFixed(2);
+    return { msg: '+18% Warband ATK!' };
+  }
+  if (ev.id === 'shrine') {
+    if (idx === 0) {
+      hurtCrewPct(state, 0.25);
+      state.atkBuff = +(state.atkBuff + 0.28).toFixed(2);
+      return { msg: '+28% Warband ATK from the Dark Wine!' };
+    }
+    state.shield = (state.shield || 0) + 25;
+    state.eventCrowns = (state.eventCrowns || 0) + 10;
+    return { msg: '+25 Shield & +10 Crowns!' };
+  }
+  if (ev.id === 'knight') {
+    if (idx === 0) {
+      hurtCrewPct(state, 0.20);
+      const st = recruitStatus(state);
+      if (st === 'full') {
+        state.atkBuff = +(state.atkBuff + 0.22).toFixed(2);
+        return { msg: 'Roster full — the Knight trains your crew (+22% ATK)!' };
+      }
+      const m = makeRecruitMember(state);
+      m.level = Math.max(5, m.level);
+      promote(m, 'knight', state.bonus, state.relics);
+      m.hp = m.maxHp;
+      if (st === 'team') { m.slot = freeSlot(state.team); state.team.push(m); return { msg: 'A Knight joined your active team!', member: m, where: 'team' }; }
+      state.bench.push(m);
+      return { msg: 'A Knight joined your Reserve Bench!', member: m, where: 'bench' };
+    }
+    hurtCrewPct(state, 0.10);
+    grantXp(state, 22);
+    return { msg: '+22 XP to the whole crew!' };
+  }
+  if (ev.id === 'tavern') {
+    if (idx === 0) {
+      hurtCrewPct(state, 0.18);
+      for (const m of [...state.team, ...(state.bench || [])]) { m.bonusAtk += 3; }
+      grantXp(state, 25);
+      recalcAll(state);
+      return { msg: '+25 XP & +3 Base ATK to all!' };
+    }
+    for (const c of [...state.team, ...(state.bench || [])]) {
+      if (c.alive) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.35);
+    }
+    state.shield = (state.shield || 0) + 12;
+    return { msg: 'Healed +35% HP & +12 Shield!' };
+  }
+  if (ev.id === 'well') {
+    if (idx === 0) {
+      for (const c of [...state.team, ...(state.bench || [])]) { c.alive = true; c.hp = c.maxHp; }
+      state.atkBuff = Math.max(0.75, +(state.atkBuff - 0.08).toFixed(2));
+      return { msg: 'Crew fully healed & revived (-8% ATK)!' };
+    }
+    hurtCrewPct(state, 0.15);
+    const choices = makeRelicChoices(state, rng);
+    const r = choices[0];
+    state.relics.push(r);
+    recalcAll(state);
+    return { msg: `Claimed ${r.ico} ${r.name}!`, relic: r };
+  }
+  if (ev.id === 'peddler') {
+    if (idx === 0) {
+      hurtCrewPct(state, 0.12);
+      const front = livingTeam.find(c => rowOf(c) === 0) || livingTeam[0];
+      if (front) { front.gear.shield = { q: 1, val: 0.13 }; recalc(front, state.bonus, state.relics); }
+      state.eventCrowns = (state.eventCrowns || 0) + 12;
+      return { msg: 'Iron Shield (+13% DEF) & +12 Crowns!' };
+    }
+    grantXp(state, 16);
+    state.shield = (state.shield || 0) + 15;
+    return { msg: '+16 XP & +15 Shield!' };
+  }
+  return { msg: 'Onward!' };
 }

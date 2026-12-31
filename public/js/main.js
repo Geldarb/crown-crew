@@ -1,4 +1,4 @@
-// Crown Crew v0.7 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
+// Crown Crew v0.8 - Systems Redesign: auto-walk, dual speeds, market stalls (2 of 4),
 // boss relics (4 rarities + Legendary specials), reserve bench & dismiss, 6 full 3-tier class trees.
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
@@ -137,7 +137,8 @@ function getMonsterRig(m) {
   const usesModel = m.kind === 'skeleton' || m.kind === 'bandit' || m.kind === 'cultist' || m.kind === 'boss_witch' || m.kind === 'boss_boneking';
   if (!entry || (!entry.builtReady && ready && usesModel)) {
     if (entry) { scene.remove(entry.rig.root); entry.rig.dispose(); }
-    const rig = createMonsterRig(m.kind, !!m.armoured);
+    const eliteCol = m.eliteMod ? D.ELITE_MODS[m.eliteMod]?.colour : null;
+    const rig = createMonsterRig(m.kind, !!m.armoured, eliteCol);
     scene.add(rig.root);
     entry = { rig, builtReady: ready };
     monsterRigs.set(m, entry);
@@ -174,7 +175,7 @@ const SLOT_POS = [
   { ox: -0.85, oz: 1.9 }, { ox: 0.85, oz: 1.9 },
 ];
 
-let mode = 'menu'; // menu | run | fight | stall | relic | pick | class | form | relics | end
+let mode = 'menu'; // menu | run | fight | stall | event | relic | pick | class | form | relics | bestiary | end
 let paused = false;
 let simScale = 1;
 let run = null;
@@ -200,9 +201,11 @@ function newRun() {
     team: [], bench: [], relics: [],
     bonus: b,
     atkBuff: 1, shield: 0,
-    fightNo: 1, fightsWon: 0, kills: 0, bosses: 0,
+    fightNo: 1, fightsWon: 0, kills: 0, bosses: 0, elites: 0, eventCrowns: 0,
     nextFightDist: 24,
     marketDist: -1, marketVisited: true,
+    eventDist: -1, eventVisited: true, activeEvent: null, seenEvents: [],
+    eliteStallBonus: false, lastKiller: null,
     bossSwapped: false,
     monsters: [], encounterDist: 0, hornPlayed: false,
     travelSpeed: save.travelSpeed || 1,
@@ -264,6 +267,8 @@ function prepareEncounter() {
     boss.anim = 0; boss.lunge = 0; boss.hit = 0;
   }
   run.monsters = mons;
+  for (const m of mons) D.recordBestiary(save, m.kind, false);
+  persist();
   run.encounterDist = run.nextFightDist;
   run.hornPlayed = false;
 }
@@ -319,7 +324,11 @@ function startFight() {
   const startEv = D.startFightRelics(run);
   if (startEv.length) showEvents(startEv);
   if (isBossFight(run.fightNo)) { const bk = run.monsters.find(m => D.isBossKind(m.kind)); banner('⚔️ BOSS: ' + (bk ? MONSTERS[bk.kind].name : 'Boss') + '!', 1.6); AudioFX.boss(); }
-  else { if (!run.hornPlayed) { run.hornPlayed = true; AudioFX.horn(); } banner('Fight ' + run.fightNo, 0.85); }
+  else if (D.isEliteFight(run.fightNo)) {
+    const em = run.monsters[0]?.eliteMod ? D.ELITE_MODS[run.monsters[0].eliteMod] : null;
+    if (!run.hornPlayed) { run.hornPlayed = true; AudioFX.boss(); }
+    banner('☠️ ELITE CAMP: ' + (em ? em.ico + ' ' + em.name : 'Elite') + '!', 1.6);
+  } else { if (!run.hornPlayed) { run.hornPlayed = true; AudioFX.horn(); } banner('Fight ' + run.fightNo, 0.85); }
   updateHud();
 }
 
@@ -466,6 +475,7 @@ function winFight() {
   save.totalFights = (save.totalFights || 0) + 1;
   const kills = run.monsters.length;
   save.totalKills = (save.totalKills || 0) + kills;
+  for (const m of run.monsters) D.recordBestiary(save, m.kind, true);
 
   const boss = isBossFight(run.fightNo);
   if (boss) {
@@ -491,8 +501,16 @@ function winFight() {
     if (D.nextChoicesFor(m) && !run.queue.includes(m.id)) run.queue.push(m.id);
   }
 
+  const elite = D.isEliteFight(run.fightNo);
+  if (elite) {
+    run.elites++;
+    run.eliteStallBonus = true;
+    banner('☠️ Elite Cleared! +15 👑 & Bonus Stall Loot!', 1.6);
+  }
   if (boss) {
-    showRelicPick();
+    showRelicPick(true);
+  } else if (elite && rng() < 0.30) {
+    showRelicPick(false);
   } else {
     processQueue(() => marchToNextStall(false));
   }
@@ -506,8 +524,11 @@ function loseRun() {
 }
 
 // ---------------- Boss Relic Pick (1 of 3) & Owned Relics Modal ----------------
-function showRelicPick() {
+let relicWasBoss = true;
+function showRelicPick(wasBoss = true) {
+  relicWasBoss = wasBoss;
   mode = 'relic';
+  $('relicTitle').textContent = wasBoss ? '👑 Boss Defeated!' : '☠️ Elite Relic Drop!';
   run.relicChoices = D.makeRelicChoices(run, rng);
   const list = $('relicPickList');
   list.innerHTML = '';
@@ -532,7 +553,7 @@ function pickRelic(i) {
   banner(`${r.ico} Claimed ${r.name}!`, 1.5);
   hide('screen-relic-pick');
   updateHud();
-  processQueue(() => marchToNextStall(true));
+  processQueue(() => marchToNextStall(relicWasBoss));
 }
 
 function openRelics() {
@@ -564,9 +585,12 @@ function marchToNextStall(wasBoss) {
   run.bossSwapped = false;
   run.monsters = [];
   clearMonsterRigs();
-  run.marketDist = run.dist + 16;
+  run.marketDist = run.dist + 15;
   run.marketVisited = false;
-  run.nextFightDist = run.dist + 42 + Math.min(10, Math.floor(run.fightNo * 0.4));
+  const wantEvent = !isBossFight(run.fightNo) && (run.fightNo % 2 === 0 || rng() < 0.4);
+  run.eventDist = wantEvent ? run.dist + 29 : -1;
+  run.eventVisited = !wantEvent;
+  run.nextFightDist = run.dist + 44 + Math.min(10, Math.floor(run.fightNo * 0.4));
   mode = 'run';
   AudioFX.setMusicMode('travel');
   if (wasBoss) {
@@ -582,10 +606,13 @@ function marchToNextStall(wasBoss) {
 function openMarketStall(picks = 2, heading = '🏪 Market Stall') {
   mode = 'stall';
   run.marketVisited = true;
-  run.offers = D.makeStallOffers(run, rng);
-  run.picksTotal = picks;
-  run.picksLeft = picks;
-  run.stallHeading = heading;
+  const eliteBonus = !!run.eliteStallBonus && heading === '🏪 Market Stall';
+  run.eliteStallBonus = false;
+  const totalPicks = eliteBonus ? picks + 1 : picks;
+  run.offers = D.makeStallOffers(run, rng, eliteBonus);
+  run.picksTotal = totalPicks;
+  run.picksLeft = totalPicks;
+  run.stallHeading = eliteBonus ? '☠️ Elite Loot Stall' : heading;
   run.pickedOffers = [];
   AudioFX.stall();
   renderMarketStall();
@@ -914,9 +941,88 @@ function closeFormation() {
   updateHud();
 }
 
+
+// ---------------- Random Road Events (v0.8) ----------------
+function openRoadEvent(forcedId = null) {
+  mode = 'event';
+  run.eventVisited = true;
+  run.activeEvent = forcedId
+    ? (D.ROAD_EVENTS.find(e => e.id === forcedId) || D.pickRoadEvent(run, rng))
+    : D.pickRoadEvent(run, rng);
+  const ev = run.activeEvent;
+  $('evIco').textContent = ev.ico;
+  $('evTitle').textContent = ev.title;
+  $('evText').textContent = ev.text;
+  const box = $('evChoices');
+  box.innerHTML = '';
+  ev.choices.forEach((ch, idx) => {
+    const b = document.createElement('button');
+    b.className = 'ev-choice ' + (ch.tag || '');
+    b.dataset.i = idx;
+    b.textContent = ch.label;
+    b.addEventListener('click', () => chooseEvent(idx));
+    box.appendChild(b);
+  });
+  AudioFX.stall();
+  hideAllScreens();
+  show('screen-event');
+}
+
+function chooseEvent(idx) {
+  if (mode !== 'event' || !run.activeEvent) return;
+  const res = D.applyRoadEvent(run, run.activeEvent, idx, rng);
+  if (res.member && res.where === 'team') decorate(res.member);
+  for (const m of allMembers()) if (D.nextChoicesFor(m) && !run.queue.includes(m.id)) run.queue.push(m.id);
+  run.activeEvent = null;
+  AudioFX.card();
+  banner(res.msg || 'Onward!', 1.5);
+  hide('screen-event');
+  layoutCrew();
+  updateHud();
+  processQueue(() => { mode = 'run'; hideAllScreens(); updateHud(); });
+}
+
+// ---------------- Bestiary (v0.8) ----------------
+function openBestiary() {
+  mode = 'bestiary';
+  const el = $('bestiaryList');
+  const seenCount = D.MONSTER_KEYS.filter(k => save.bestiary?.[k]?.seen).length;
+  el.innerHTML = `<p style="margin:0 0 6px;font-size:12px;opacity:.85">Discovered: ${seenCount} / ${D.MONSTER_KEYS.length} monsters &amp; bosses</p>` +
+    D.MONSTER_KEYS.map(k => {
+      const m = MONSTERS[k];
+      const b = save.bestiary?.[k];
+      if (!b || !b.seen) {
+        return `<div class="best-card unseen"><div class="bi">${m.ico}</div><div class="bg"><div class="bn"><span>???</span><span>Kills: 0</span></div><div class="bd">Not yet encountered on the road.</div></div></div>`;
+      }
+      return `<div class="best-card"><div class="bi">${m.ico}</div><div class="bg"><div class="bn"><span>${m.name}${m.boss ? ' (Boss)' : ''}</span><span>☠️ ${b.kills}</span></div><div class="bs">Base HP ${m.hp} · Base ATK ${m.atk}</div><div class="bd">${m.desc}</div></div></div>`;
+    }).join('');
+  hideAllScreens();
+  show('screen-bestiary');
+}
+
+// ---------------- Skip to Next Stop (Respects Stalls & Events!) ----------------
+function skipToNextStop() {
+  if (!run || mode !== 'run') return;
+  let target = run.nextFightDist;
+  if (!run.marketVisited && run.marketDist > run.dist) target = Math.min(target, run.marketDist);
+  if (!run.eventVisited && run.eventDist > run.dist) target = Math.min(target, run.eventDist);
+  const delta = Math.max(0, target - run.dist);
+  if (delta <= 0) return;
+  run.dist += delta;
+  run.z -= delta;
+  AudioFX.click();
+  if (!run.marketVisited && run.marketDist > 0 && run.dist >= run.marketDist) { openMarketStall(); return; }
+  if (!run.eventVisited && run.eventDist > 0 && run.dist >= run.eventDist) { openRoadEvent(); return; }
+  if (run.dist >= run.nextFightDist) {
+    if (isBossFight(run.fightNo) && !run.bossSwapped && (run.bench.length > 0 || run.team.length > 1)) openFormation('preboss');
+    else startFight();
+  }
+}
+
 // ---------------- End of run ----------------
 function finishRun() {
-  const res = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses }, run.bonus.crowns);
+  const res = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses, elites: run.elites }, run.bonus.crowns);
+  res.total += (run.eventCrowns || 0);
   save.crowns += res.total;
   save.runs++;
   if (save.runs >= 3 && !save.ach.runs3) save.ach.runs3 = true;
@@ -928,8 +1034,22 @@ function finishRun() {
     ['Reached fight ' + run.fightNo + ' · ' + Math.floor(run.dist) + ' m', res.distance],
     ['Monsters slain ' + run.kills, res.kills],
     ['Fights won ' + run.fightsWon, res.fights],
+    ['Elites beaten ' + (run.elites || 0), res.elites || 0],
     ['Bosses beaten ' + run.bosses, res.bosses],
   ];
+  if (run.eventCrowns > 0) rows.push(['Road Event Crowns', run.eventCrowns]);
+
+  // Populate Post-Run Stats Screen (#endStats)
+  const membersAll = [...run.team, ...run.bench];
+  const hiLvl = membersAll.reduce((mx, m) => Math.max(mx, m.level), 1);
+  const mvp = membersAll.slice().sort((a, b) => (b.stats?.dealt || 0) - (a.stats?.dealt || 0))[0];
+  const esEl = $('endStats');
+  if (esEl) {
+    esEl.innerHTML =
+      `<div class="es-grid"><span>⚔️ Fights: <b>${run.fightsWon}</b></span><span>💀 Kills: <b>${run.kills}</b></span><span>☠️ Elites: <b>${run.elites || 0}</b></span><span>⭐ Max Lv: <b>${hiLvl}</b></span><span>🏺 Relics: <b>${run.relics.length}</b></span><span class="es-cause">Fallen to: <b>${run.lastKiller || 'Retreat'}</b></span></div>` +
+      (mvp ? `<div class="es-mvp">🏆 MVP: ${D.CLASSES[mvp.cls].ico} ${D.CLASSES[mvp.cls].name} (Lv ${mvp.level}) — ${Math.round(mvp.stats?.dealt || 0)} DMG</div>` : '') +
+      membersAll.map(m => `<div class="es-unit"><span>${D.CLASSES[m.cls].ico} ${D.CLASSES[m.cls].name} Lv${m.level}</span><span>⚔️ ${Math.round(m.stats?.dealt || 0)} · 🛡️ ${Math.round(m.stats?.taken || 0)}</span></div>`).join('');
+  }
   if (run.bonus.crowns > 1) rows.push(['Crown bonus +' + Math.round((run.bonus.crowns - 1) * 100) + '%', res.bonus]);
   const tally = $('tally');
   tally.innerHTML = rows.map((l, i) => `<div class="line" data-i="${i}"><span>${l[0]}</span><b>+${l[1]} 👑</b></div>`).join('') +
@@ -955,18 +1075,19 @@ function finishRun() {
 // ---------------- HUD & screens ----------------
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
-const SCREENS = ['screen-menu', 'screen-stall', 'screen-relic-pick', 'screen-relics', 'screen-pick', 'screen-class', 'screen-form', 'screen-end', 'screen-tree', 'screen-pause', 'screen-how', 'screen-credits'];
+const SCREENS = ['screen-menu', 'screen-stall', 'screen-event', 'screen-bestiary', 'screen-relic-pick', 'screen-relics', 'screen-pick', 'screen-class', 'screen-form', 'screen-end', 'screen-tree', 'screen-pause', 'screen-how', 'screen-credits'];
 function hideAllScreens() { SCREENS.forEach(hide); }
 
 function updateHud() {
   if (!run) return;
   $('hudCrew').textContent = '👥 ' + crewAlive() + '/' + run.team.length + (run.bench.length ? ' (+' + run.bench.length + ')' : '');
-  $('hudFight').textContent = (isBossFight(run.fightNo) ? '👑 ' : '') + 'Fight ' + run.fightNo;
+  $('hudFight').textContent = (isBossFight(run.fightNo) ? '👑 ' : D.isEliteFight(run.fightNo) ? '☠️ ' : '') + 'Fight ' + run.fightNo;
   const est = crownsFor({ distance: run.dist, kills: run.kills, fightsWon: run.fightsWon, bosses: run.bosses }, run.bonus.crowns).total;
   $('hudCrowns').textContent = '👑 ' + est;
   $('btnTravelSpeed').textContent = '🏃 ' + run.travelSpeed + 'x';
   $('btnFightSpeed').textContent = '⚔️ ' + run.fightSpeed + 'x';
   $('btnForm').style.display = mode === 'run' ? '' : 'none';
+  $('btnSkip').style.display = mode === 'run' ? '' : 'none';
   const relBtn = $('btnRelics');
   if (run.relics.length > 0) {
     relBtn.classList.remove('hidden');
@@ -1180,6 +1301,9 @@ $('btnRelicsBack').addEventListener('click', () => {
   mode = run ? (run.relicsReturn || 'run') : 'menu';
 });
 $('btnStallForm').addEventListener('click', () => openFormation('stall'));
+$('btnSkip').addEventListener('click', skipToNextStop);
+$('btnBestiary').addEventListener('click', openBestiary);
+$('btnBestiaryBack').addEventListener('click', () => { hide('screen-bestiary'); mode = 'menu'; show('screen-menu'); });
 $('btnForm').addEventListener('click', () => { if (mode === 'run') openFormation('run'); });
 $('btnFormDone').addEventListener('click', closeFormation);
 $('btnFormAuto').addEventListener('click', () => { D.autoFormation(run.team); layoutCrew(); formSel = null; renderFormation(); });
@@ -1242,6 +1366,11 @@ function updateRun(dt) {
   // Market Stall stop between fights
   if (!run.marketVisited && run.marketDist > 0 && run.dist >= run.marketDist) {
     openMarketStall();
+    return;
+  }
+  // Random Road Event stop between stall and fight
+  if (!run.eventVisited && run.eventDist > 0 && run.dist >= run.eventDist) {
+    openRoadEvent();
     return;
   }
 
@@ -1410,8 +1539,8 @@ function updateBars() {
       const d = getBar(i++);
       d.style.display = '';
       d.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-      d.className = 'ubar foe' + (isB ? ' boss' : '');
-      d.querySelector('.lbl').textContent = isB ? MONSTERS[m.kind].name + (m.enraged ? ' ⚡' : '') : '';
+      d.className = 'ubar foe' + (isB ? ' boss' : m.eliteMod ? ' elite' : '');
+      d.querySelector('.lbl').textContent = isB ? MONSTERS[m.kind].name + (m.enraged ? ' ⚡' : '') : (m.eliteMod ? '☠️ ' + D.ELITE_MODS[m.eliteMod].ico : '');
       d.querySelector('.hp i').style.width = Math.max(0, m.hp / m.maxHp * 100) + '%';
       d.querySelector('.sk').style.display = 'none';
       d.querySelector('.xp').style.display = 'none';
@@ -1553,6 +1682,10 @@ window.__cc = {
   killCrew: () => { if (run) { for (const c of run.team) c.alive = false; loseRun(); } },
   winFightNow: () => { if (run && mode === 'fight') { for (const m of run.monsters) m.alive = false; winFight(); } },
   openMarketStall,
+  openRoadEvent,
+  chooseEvent,
+  openBestiary,
+  skipToNextStop,
   pickOffer,
   pickMember: (id) => { const m = id == null ? run.team[0] : memberById(id); if (m) applyPendingOffer(m); },
   pickRelic,
