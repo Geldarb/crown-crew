@@ -895,6 +895,10 @@ export class MonsterRig {
 
 export function createMonsterRig(kind, armoured = false, eliteColor = null) {
   const rig = _createMonsterRigInner(kind, armoured);
+  // v1.1 Knighthood scale: monsters loom larger in the low over-the-shoulder fight view
+  const isBoss = kind.startsWith('boss_') || kind === 'ogre';
+  const loomScale = isBoss ? 1.36 : kind === 'troll' ? 1.28 : 1.22;
+  rig.root.scale.setScalar(loomScale);
   if (eliteColor) {
     const aura = new THREE.Mesh(
       new THREE.RingGeometry(0.62, 0.88, 18),

@@ -1,7 +1,7 @@
-// Crown Crew v1.0: data, saving/migration, 10-rank mastery + perks, class skill-tree nodes, parchment biome map.
+// Crown Crew v1.1: data, saving/migration, 10-rank mastery + perks, class skill-tree nodes, parchment biome map.
 // market stalls (pick 2 of 4), reserve bench, and pure battle engine (no DOM, no Three.js).
 
-export const VERSION = 'v1.0';
+export const VERSION = 'v1.1';
 export const SAVE_KEY = 'crowncrew.save.v1';
 export const SAVE_VERSION = 9;
 export const SKILL_MAX = 100;
@@ -244,11 +244,11 @@ export function bossKindForAct(act) {
 }
 
 export const BIOMES = [
-  { name: 'Lush Meadow Trail', skyTop: '#2f95f0', skyMid: '#86d6ff', skyHor: '#fff4d1', fog: '#c8e8fa', fogNear: 42, fogFar: 175, ground: '#5db840', road: '#c8a86b', roadEdge: '#7d8a45', sun: '#fff6d6', sunInt: 1.85, hemiSky: '#e4f5ff', hemiGnd: '#4f7d36', hemiInt: 1.1, mtn1: '#6a9ec4', mtn2: '#4f82ab', grass: '#44a834', rayColor: '#fff4b8', hasVillagers: true, torches: false },
-  { name: 'Dark Forest Canopy', skyTop: '#0d1f1c', skyMid: '#1b3d34', skyHor: '#2d5949', fog: '#1b3830', fogNear: 24, fogFar: 112, ground: '#21472c', road: '#5d5542', roadEdge: '#2f4a2e', sun: '#c9ffba', sunInt: 1.25, hemiSky: '#7ab896', hemiGnd: '#1b3624', hemiInt: 0.95, mtn1: '#1a382c', mtn2: '#10261e', grass: '#1f5732', rayColor: '#d8ff99', hasVillagers: false, torches: true },
-  { name: 'Golden Dusk Road', skyTop: '#4e2d68', skyMid: '#c45b63', skyHor: '#ffba73', fog: '#e89d73', fogNear: 36, fogFar: 162, ground: '#6e8c37', road: '#b88b58', roadEdge: '#7d5b35', sun: '#ffbd75', sunInt: 1.65, hemiSky: '#ffd3a8', hemiGnd: '#5a4d34', hemiInt: 0.95, mtn1: '#6b4768', mtn2: '#4a3152', grass: '#5a7d2e', rayColor: '#ffd494', hasVillagers: true, torches: true },
-  { name: 'Haunted Woods', skyTop: '#19112b', skyMid: '#362354', skyHor: '#5a3d73', fog: '#3b2957', fogNear: 28, fogFar: 142, ground: '#30344d', road: '#554d60', roadEdge: '#393242', sun: '#d4b8ff', sunInt: 1.1, hemiSky: '#8c72b8', hemiGnd: '#221f33', hemiInt: 0.88, mtn1: '#2e2047', mtn2: '#1e1433', grass: '#3a3b5e', rayColor: '#c9b0ff', hasVillagers: false, torches: true },
-  { name: 'Frozen Highlands', skyTop: '#5ca0db', skyMid: '#a9d4f5', skyHor: '#eef7ff', fog: '#d7ebfc', fogNear: 38, fogFar: 166, ground: '#dce8f0', road: '#aebbc4', roadEdge: '#7d8c96', sun: '#ffffff', sunInt: 1.6, hemiSky: '#eef8ff', hemiGnd: '#8ba4b5', hemiInt: 1.15, mtn1: '#8fb3cf', mtn2: '#6d93b5', grass: '#a6c4d4', rayColor: '#e8f6ff', hasVillagers: true, torches: false },
+  { name: 'Lush Meadow Trail', skyTop: '#1678f2', skyMid: '#68c8ff', skyHor: '#fff4c8', fog: '#b5e3ff', fogNear: 48, fogFar: 195, ground: '#4dbd39', road: '#d2b06f', roadEdge: '#79a13c', sun: '#fff3ba', sunInt: 2.15, hemiSky: '#eaf7ff', hemiGnd: '#4d8a34', hemiInt: 1.2, mtn1: '#649fd1', mtn2: '#467db3', grass: '#3bc934', rayColor: '#fff5b8', hasVillagers: true, torches: false },
+  { name: 'Dark Forest Canopy', skyTop: '#12332e', skyMid: '#24594a', skyHor: '#3e7d64', fog: '#214a3e', fogNear: 28, fogFar: 128, ground: '#2a5e38', road: '#6f654e', roadEdge: '#396138', sun: '#d8ffc4', sunInt: 1.5, hemiSky: '#8fd4ad', hemiGnd: '#234a30', hemiInt: 1.1, mtn1: '#234d3d', mtn2: '#163329', grass: '#297a42', rayColor: '#e2ff9e', hasVillagers: false, torches: true },
+  { name: 'Golden Dusk Road', skyTop: '#4c2675', skyMid: '#d95d6e', skyHor: '#ffc470', fog: '#f0a678', fogNear: 40, fogFar: 175, ground: '#739e38', road: '#c9975e', roadEdge: '#8a6539', sun: '#ffc578', sunInt: 1.9, hemiSky: '#ffdbb3', hemiGnd: '#665738', hemiInt: 1.08, mtn1: '#754e75', mtn2: '#52345c', grass: '#63942f', rayColor: '#ffda99', hasVillagers: true, torches: true },
+  { name: 'Haunted Woods', skyTop: '#241642', skyMid: '#482d73', skyHor: '#754d99', fog: '#48316e', fogNear: 32, fogFar: 155, ground: '#3b4163', road: '#655c75', roadEdge: '#473e54', sun: '#dfc7ff', sunInt: 1.35, hemiSky: '#a285d6', hemiGnd: '#2b2742', hemiInt: 1.0, mtn1: '#3a295c', mtn2: '#251a40', grass: '#4a4c7a', rayColor: '#d4bdff', hasVillagers: false, torches: true },
+  { name: 'Frozen Highlands', skyTop: '#3e8fe0', skyMid: '#94cdfa', skyHor: '#f2f9ff', fog: '#d4ecff', fogNear: 42, fogFar: 180, ground: '#e3eff7', road: '#b8c7d1', roadEdge: '#8798a3', sun: '#ffffff', sunInt: 1.85, hemiSky: '#f2faff', hemiGnd: '#94b2c7', hemiInt: 1.25, mtn1: '#86b0d4', mtn2: '#648db5', grass: '#9ec4d9', rayColor: '#eef8ff', hasVillagers: true, torches: false },
 ];
 
 // ---------- Skills & Gear ----------
@@ -1240,7 +1240,7 @@ function pickMonsterFor(m, mons, rng) {
 function combatRandom(state) {
   return typeof state.battleRng === 'function' ? state.battleRng() : Math.random();
 }
-function hitMonster(state, m, t, dmg, events, proj = null) {
+function hitMonster(state, m, t, dmg, events, proj = null, crit = false) {
   // Bandit & Wraith dodge check
   const monDodge = (MONSTERS[t.kind]?.dodge || 0) + (t.eliteMod === 'swift' ? 0.18 : 0);
   if (monDodge > 0 && combatRandom(state) < monDodge) {
@@ -1269,7 +1269,7 @@ function hitMonster(state, m, t, dmg, events, proj = null) {
       if (next) next.burn = Math.max(next.burn, t.burn);
     }
   }
-  events.push({ type: 'hit', src: m.id, target: t, dmg, killed, proj });
+  events.push({ type: 'hit', src: m.id, target: t, dmg, killed, proj, crit });
   return killed ? 1 : 0;
 }
 
@@ -1487,36 +1487,37 @@ export function crewTurn(state, rng) {
     if (m.cls === 'ravager') critChance += 0.25;
     if (rb.specials.has('spearCrit')) critChance += 0.30;
     critChance = Math.min(1, critChance + mb.crit + cb.crit + gearAffixSum(m, 'crit'));
-    if (critChance > 0 && rng() < critChance) dmg *= (m.cls === 'sniper' ? 2.2 : 1.8);
+    const isCrit = critChance > 0 && rng() < critChance;
+    if (isCrit) dmg *= (m.cls === 'sniper' ? 2.2 : 1.8);
 
     const proj = c.ranged ? (classRoot(m.cls) === 'mage' ? (m.cls === 'frostmage' || m.cls === 'glacierwarden' ? 'ice' : m.cls === 'stormcaller' ? 'bolt' : 'fire') : 'arrow') : null;
 
     // Multi-target & special attack patterns
     if (m.cls === 'infernolord') {
-      for (const foe of living(mons)) kills += hitMonster(state, m, foe, dmg * 0.70, events, 'fire');
+      for (const foe of living(mons)) kills += hitMonster(state, m, foe, dmg * 0.70, events, 'fire', isCrit);
     } else if (m.cls === 'reaver') {
       const aliveFoes = living(mons);
       const frontFoes = aliveFoes.slice(0, Math.min(4, aliveFoes.length));
-      for (const foe of frontFoes) kills += hitMonster(state, m, foe, dmg * 0.75, events, proj);
+      for (const foe of frontFoes) kills += hitMonster(state, m, foe, dmg * 0.75, events, proj, isCrit);
     } else if (m.cls === 'pikeman') {
       const aliveFoes = living(mons);
-      kills += hitMonster(state, m, t, dmg * 0.9, events, proj);
+      kills += hitMonster(state, m, t, dmg * 0.9, events, proj, isCrit);
       const second = aliveFoes.find(x => x !== t);
-      if (second) kills += hitMonster(state, m, second, dmg * 0.9, events, proj);
+      if (second) kills += hitMonster(state, m, second, dmg * 0.9, events, proj, isCrit);
     } else if (m.cls === 'glaivemaster' || m.cls === 'arbalest' || m.cls === 'stormcaller') {
       const targets = [t, ...living(mons).filter(x => x !== t).slice(0, 2)];
       const mul = m.cls === 'arbalest' ? 0.80 : m.cls === 'stormcaller' ? 0.75 : 0.65;
-      for (const foe of targets) kills += hitMonster(state, m, foe, dmg * mul, events, proj);
+      for (const foe of targets) kills += hitMonster(state, m, foe, dmg * mul, events, proj, isCrit);
     } else if (m.cls === 'skirmisher' || m.cls === 'zealot') {
-      kills += hitMonster(state, m, t, dmg * 0.65, events, proj);
+      kills += hitMonster(state, m, t, dmg * 0.65, events, proj, isCrit);
       const t2 = t.alive ? t : pickMonsterFor(m, mons, rng);
-      if (t2) kills += hitMonster(state, m, t2, dmg * 0.65, events, proj);
+      if (t2) kills += hitMonster(state, m, t2, dmg * 0.65, events, proj, isCrit);
       if (m.cls === 'zealot') {
         const hurt = teamAlive(team).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (hurt && hurt.hp < hurt.maxHp) { const amt = Math.min(hurt.maxHp - hurt.hp, dmg * 0.45); hurt.hp += amt; events.push({ type: 'heal', src: m.id, target: hurt, amt }); }
       }
     } else {
-      kills += hitMonster(state, m, t, dmg, events, proj);
+      kills += hitMonster(state, m, t, dmg, events, proj, isCrit);
       // Secondary cleave / fireball / crusader / beastmaster / ranger legendary
       if (m.cls === 'halberdier' || m.cls === 'pyromancer' || m.cls === 'crusader' || m.cls === 'beastmaster' || m.skills.includes('cleave') || rb.specials.has('rangerExtra')) {
         const others = living(mons).filter(x => x !== t);

@@ -180,15 +180,19 @@ function makeGodRayGeo() {
 }
 
 function makeGrassGeo() {
+  // v1.1 thick lush multi-blade Knighthood meadow grass tuft
   const pos = [], norm = [];
-  const addBlade = (ox, oz, ang, h) => {
-    const c = Math.cos(ang), s = Math.sin(ang), w = 0.09;
-    pos.push(ox - c * w, 0, oz - s * w, ox + c * w, 0, oz + s * w, ox + s * 0.08, h, oz + c * 0.08);
+  const addBlade = (ox, oz, ang, h, lean = 0.14) => {
+    const c = Math.cos(ang), s = Math.sin(ang), w = 0.11;
+    pos.push(ox - c * w, 0, oz - s * w, ox + c * w, 0, oz + s * w, ox + s * lean, h, oz + c * lean);
     norm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
   };
-  addBlade(-0.14, 0.06, 0.2, 0.56);
-  addBlade(0.13, -0.05, 1.3, 0.64);
-  addBlade(0.0, 0.12, 2.3, 0.48);
+  addBlade(-0.24, 0.10, 0.2, 0.85, 0.18);
+  addBlade(0.22, -0.08, 1.3, 0.96, 0.20);
+  addBlade(0.0, 0.20, 2.3, 0.78, 0.16);
+  addBlade(-0.12, -0.18, 0.85, 0.92, 0.22);
+  addBlade(0.16, 0.16, 1.9, 0.74, 0.15);
+  addBlade(-0.04, 0.0, 2.8, 1.05, 0.12);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
@@ -441,7 +445,7 @@ export function createWorld(scene, hemi, sun) {
     vine: new ScenPool(scene, makeVineGeo(), 90, flatMat),
     ray: new ScenPool(scene, makeGodRayGeo(), 24, rayMat),
     cloud: new ScenPool(scene, new THREE.DodecahedronGeometry(2.6, 0), 18, new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 })),
-    grass: new ScenPool(scene, makeGrassGeo(), 220, grassMat),
+    grass: new ScenPool(scene, makeGrassGeo(), 540, grassMat),
     torchPost: new ScenPool(scene, makeTorchPostGeo(), 48, torchMat),
     torchFlame: new ScenPool(scene, makeFlameGeo(), 48, flameMat),
   };
@@ -486,12 +490,12 @@ export function createWorld(scene, hemi, sun) {
     ph: hash(i * 19) * 6.28,
   }));
 
-  const cloudData = Array.from({ length: 12 }, (_, i) => ({
-    ox: (i - 5.5) * 14 + (hash(i * 31) - 0.5) * 8,
-    y: 19 + hash(i * 17) * 8,
-    oz: -28 - hash(i * 23) * 85,
-    spd: 0.7 + hash(i * 11) * 0.6,
-    sc: 0.8 + hash(i * 7) * 0.7,
+  const cloudData = Array.from({ length: 16 }, (_, i) => ({
+    ox: (i - 7.5) * 11 + (hash(i * 31) - 0.5) * 7,
+    y: 15 + hash(i * 17) * 7,
+    oz: -22 - hash(i * 23) * 78,
+    spd: 0.6 + hash(i * 11) * 0.55,
+    sc: 1.0 + hash(i * 7) * 0.85,
   }));
 
   const camp = buildMonsterCamp();
@@ -593,6 +597,8 @@ export function createWorld(scene, hemi, sun) {
             scen.vine.push(vx, vy, z + (h3 - 0.5) * 2.5, h1 * 6.28, 1, 0.8 + h2 * 0.6, 1, 0, vSway);
           }
 
+          const fWave = Math.sin(t * 2.2 + d * 0.3 + side) * 0.16;
+          scen.grass.push(cx + side * (4.6 + h3 * 1.6), 0, z + (h1 - 0.5) * 2.4, h2 * 6, 1.2, 0.95 + h1 * 0.5, 1.2, 0, fWave);
           // Glowing mushrooms, mossy rocks, and background pines
           if (h3 < 0.45) scen.mush.push(cx + side * (5.1 + h1 * 1.2), 0, z + 1.1, h2 * 6, 1.1 + h3 * 0.8, 1.1 + h3 * 0.8, 1.1 + h3 * 0.8);
           else if (h3 < 0.72) scen.rock.push(cx + side * (5.4 + h2 * 1.5), 0, z - 0.8, h1 * 6, kkRockScale * 0.9, kkRockScale * 0.8, kkRockScale * 0.9);
@@ -630,8 +636,14 @@ export function createWorld(scene, hemi, sun) {
           if (h2 > 0.35) {
             scen.leafy.push(cx + side * (5.7 + h1 * 2.0), 0, z + (h3 - 0.5) * 2.5, h2 * 6.28, 0.85 + h3 * 0.5, 0.85 + h1 * 0.5, 0.85 + h3 * 0.5);
           }
-          // Swaying grass right along the verge
-          scen.grass.push(cx + side * (5.0 + h3 * 1.8), 0, z + (h1 - 0.5) * 2.6, h2 * 6, 1.1, 0.9 + h1 * 0.6, 1.1, 0, sway);
+          // v1.1 Thick lush waving grass carpet along both verges & outer meadow
+          const gWave = Math.sin(t * 2.8 + d * 0.35 + side) * 0.21;
+          scen.grass.push(cx + side * (4.4 + h3 * 1.1), 0, z + (h1 - 0.5) * 2.4, h2 * 6, 1.25, 1.05 + h1 * 0.55, 1.25, gWave * 0.4, gWave);
+          scen.grass.push(cx + side * (5.4 + h1 * 1.8), 0, z + (h2 - 0.5) * 3.0, h3 * 6, 1.35, 1.1 + h2 * 0.6, 1.35, 0, gWave * 1.15);
+          scen.grass.push(cx + side * (7.2 + h2 * 3.2), 0, z + (h3 - 0.5) * 3.6, h1 * 6, 1.4, 1.0 + h3 * 0.65, 1.4, gWave * 0.3, gWave);
+          if (h3 > 0.35) {
+            scen.grass.push(cx + side * (4.7 + h2 * 2.4), 0, z + 1.8 + (h1 - 0.5) * 1.8, h1 * 5, 1.15, 0.95 + h2 * 0.5, 1.15, 0, gWave);
+          }
 
           // Chunky KayKit trees, mossy boulders, and cozy cottages framing the corridor
           const x = cx + side * (7.6 + h2 * 8.5);

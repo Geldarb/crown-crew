@@ -29,6 +29,18 @@ export function createFX(scene) {
   scene.add(bonkMesh);
   const bonks = [];
 
+  // ---------- v1.1 White sword swoosh trails (instanced crescent arcs) ----------
+  const MAX_SLASH = 24;
+  const slashGeo = new THREE.RingGeometry(0.42, 0.96, 14, 1, -0.3, Math.PI * 1.18);
+  const slashMat = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false });
+  const slashMesh = new THREE.InstancedMesh(slashGeo, slashMat, MAX_SLASH);
+  slashMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  slashMesh.frustumCulled = false;
+  slashMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SLASH * 3).fill(1), 3);
+  slashMesh.count = 0;
+  scene.add(slashMesh);
+  const slashes = [];
+
   // ---------- Footstep dust puffs ----------
   const MAX_DUST = 48;
   const dustGeo = new THREE.DodecahedronGeometry(0.18, 0);
@@ -135,10 +147,26 @@ export function createFX(scene) {
     }
   }
 
-  function spawnSkillBurst(x, y, z, colorHex = '#5ef0ff') {
-    spawnSparks(x, y, z, colorHex, 14);
-    spawnSparks(x, y + 0.3, z, '#fff5a8', 8);
-    spawnBonk(x, y, z, true);
+  function spawnSlash(x, y, z, hex = '#ffffff', scale = 1.15) {
+    if (slashes.length >= MAX_SLASH) slashes.shift();
+    const col = new THREE.Color(hex);
+    slashes.push({
+      x, y, z, scale,
+      tilt: (Math.random() - 0.5) * 0.9,
+      spin: (Math.random() < 0.5 ? 1 : -1) * (1.2 + Math.random() * 0.6),
+      a0: (Math.random() - 0.5) * 0.8,
+      t: 0, dur: 0.22,
+      r: col.r, g: col.g, b: col.b,
+    });
+  }
+
+  function spawnSkillBurst(x, y, z, colorHex = '#ffd84d') {
+    // Bold Knighthood-style golden spark eruption + class colour accent
+    spawnSparks(x, y + 0.25, z, '#ffd84d', 16);
+    spawnSparks(x, y + 0.4, z, '#fff8c4', 10);
+    spawnSparks(x, y + 0.1, z, colorHex, 8);
+    spawnBonk(x, y + 0.2, z, true);
+    spawnSlash(x, y + 0.25, z, '#ffe678', 1.45);
   }
 
   function spawnBonk(x, y, z, big = false) {
@@ -244,6 +272,27 @@ export function createFX(scene) {
     bonkMesh.count = bc;
     bonkMesh.instanceMatrix.needsUpdate = true;
 
+    // White sword swoosh trails
+    let slc = 0;
+    for (let i = slashes.length - 1; i >= 0; i--) {
+      const sl = slashes[i];
+      sl.t += dt;
+      if (sl.t >= sl.dur) { slashes.splice(i, 1); continue; }
+      const prog = sl.t / sl.dur;
+      const sc = sl.scale * (0.65 + prog * 0.75) * (1 - prog * 0.45);
+      _p.set(sl.x, sl.y, sl.z);
+      _e.set(0.35 + sl.tilt * 0.4, sl.a0 + prog * sl.spin * 1.4, sl.tilt + prog * sl.spin * 2.2);
+      _q.setFromEuler(_e);
+      _s.set(sc, sc, sc);
+      _m.compose(_p, _q, _s);
+      slashMesh.setMatrixAt(slc, _m);
+      slashMesh.instanceColor.setXYZ(slc, sl.r, sl.g, sl.b);
+      slc++;
+    }
+    slashMesh.count = slc;
+    slashMesh.instanceMatrix.needsUpdate = true;
+    slashMesh.instanceColor.needsUpdate = true;
+
     // Dust puffs
     let dc = 0;
     for (let i = dusts.length - 1; i >= 0; i--) {
@@ -330,5 +379,5 @@ export function createFX(scene) {
     }
   }
 
-  return { spawnSparks, spawnBonk, spawnSkillBurst, spawnDust, spawnProjectile, addShake, triggerHitStop, triggerBossSlowMo, stepTimers, getShakeOffset, update };
+  return { spawnSparks, spawnBonk, spawnSlash, spawnSkillBurst, spawnDust, spawnProjectile, addShake, triggerHitStop, triggerBossSlowMo, stepTimers, getShakeOffset, update };
 }

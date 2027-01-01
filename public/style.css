@@ -403,3 +403,340 @@ body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: #f
   50% { box-shadow: 0 0 0 7px rgba(255, 215, 70, .9), 0 4px 0 #7a4400; }
 }
 .shrine-panel { border-color: #c678ff; background: linear-gradient(#4a275e, #2d163b); }
+
+
+/* ========== v1.1 Knighthood-inspired Chunky Glossy Purple & Blue Gold-Trim UI ========== */
+body {
+  font-family: "Trebuchet MS", "Arial Rounded MT Bold", "Segoe UI", system-ui, sans-serif;
+  color: #ffffff;
+}
+.screen {
+  background: radial-gradient(circle at 50% 35%, rgba(44, 24, 86, 0.52), rgba(14, 10, 34, 0.72));
+}
+#screen-menu {
+  background: radial-gradient(circle at 50% 30%, rgba(36, 20, 74, 0.22), rgba(14, 10, 34, 0.45));
+}
+
+/* Glossy royal-purple panels with bevelled gold trim */
+.panel {
+  background: linear-gradient(180deg, #563596 0%, #3a2070 48%, #26144d 100%);
+  border: 3px solid #f7c948;
+  border-radius: 22px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -3px 0 rgba(16, 6, 36, 0.55),
+    0 7px 0 #1a0c36,
+    0 14px 32px rgba(0, 0, 0, 0.6);
+}
+.panel h2 {
+  color: #ffffff;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  font-size: 21px;
+  text-shadow:
+    -1.5px -1.5px 0 #210e42,
+    1.5px -1.5px 0 #210e42,
+    -1.5px 1.5px 0 #210e42,
+    1.5px 1.5px 0 #210e42,
+    0 3px 0 #210e42,
+    0 0 12px rgba(247, 201, 72, 0.4);
+}
+.logo .crown {
+  font-size: 48px;
+  filter: drop-shadow(0 4px 0 #2a1252) drop-shadow(0 0 14px rgba(255, 214, 74, 0.7));
+}
+.logo h1 {
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 38px;
+  letter-spacing: 1px;
+  text-shadow:
+    -2px -2px 0 #25104a,
+    2px -2px 0 #25104a,
+    -2px 2px 0 #25104a,
+    2px 2px 0 #25104a,
+    0 4px 0 #25104a,
+    0 0 20px rgba(255, 210, 74, 0.6);
+}
+.ver {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #3c7cff, #244eb0);
+  border: 2px solid #f7c948;
+  font-size: 12px;
+  font-weight: 900;
+  opacity: 1;
+  color: #fff;
+  text-shadow: 0 1px 0 #142a63;
+}
+.stats-row {
+  background: linear-gradient(180deg, rgba(24, 12, 52, 0.78), rgba(16, 8, 36, 0.88));
+  border: 2px solid rgba(247, 201, 72, 0.75);
+  border-radius: 14px;
+  padding: 8px;
+  color: #ffe88a;
+  text-shadow: 0 1.5px 0 #180b33;
+}
+
+/* Chunky glossy 3D game buttons */
+.btn {
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  color: #ffffff;
+  background: linear-gradient(180deg, #549eff 0%, #2f6ce0 55%, #204eb0 100%);
+  border: 2.5px solid #a8d4ff;
+  border-radius: 14px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.42),
+    0 4px 0 #122e6e,
+    0 6px 12px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 2px 0 #122e6e;
+}
+.btn:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), 0 2px 0 #122e6e;
+}
+.btn.primary {
+  background: linear-gradient(180deg, #ffe066 0%, #f5a623 55%, #d97a0c 100%);
+  border: 2.5px solid #fff3b0;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.55),
+    0 4px 0 #7a4104,
+    0 6px 14px rgba(245, 166, 35, 0.35);
+  color: #ffffff;
+  text-shadow:
+    -1.2px -1.2px 0 #6e3703,
+    1.2px -1.2px 0 #6e3703,
+    -1.2px 1.2px 0 #6e3703,
+    1.2px 1.2px 0 #6e3703,
+    0 2.5px 0 #6e3703;
+}
+.btn.primary:active {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 2px 0 #7a4104;
+}
+.btn.danger {
+  background: linear-gradient(180deg, #ff6b78 0%, #dc3545 55%, #a81c2b 100%);
+  border: 2.5px solid #ffb3ba;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.4),
+    0 4px 0 #5e0e17;
+  text-shadow: 0 2px 0 #5e0e17;
+}
+
+/* HUD Top Pills & Side Buttons */
+.pill {
+  background: linear-gradient(180deg, rgba(84, 48, 150, 0.94), rgba(44, 22, 88, 0.96));
+  border: 2.5px solid #f7c948;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-weight: 900;
+  color: #ffffff;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), 0 3px 0 #1b0c38;
+  text-shadow: 0 1.5px 0 #1b0c38;
+}
+.relic-pill {
+  background: linear-gradient(180deg, #7f3ec4, #4c1d85);
+  border-color: #ffe066;
+  color: #fff6c2;
+}
+.icon-btn {
+  background: linear-gradient(180deg, #4f8fff 0%, #2a5bc4 58%, #1d3f91 100%);
+  border: 2.5px solid #f7c948;
+  border-radius: 13px;
+  color: #ffffff;
+  font-weight: 900;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.38), 0 3px 0 #142a63;
+  text-shadow: 0 1.5px 0 #142a63;
+}
+.icon-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #142a63;
+}
+.menu-speed-bar .icon-btn {
+  background: linear-gradient(180deg, #4f8fff 0%, #2a5bc4 100%);
+  border: 2px solid #f7c948;
+}
+
+/* Bold Knighthood Turn Ribbon Banner ("YOUR TURN!" / "ENEMY TURN") */
+.turn-ribbon {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.75);
+  padding: 9px 30px;
+  border-radius: 16px;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #ffffff;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.2, 1.35, 0.4, 1);
+  z-index: 8;
+  border: 3px solid #ffe066;
+  text-shadow:
+    -2px -2px 0 #1e0b3b,
+    2px -2px 0 #1e0b3b,
+    -2px 2px 0 #1e0b3b,
+    2px 2px 0 #1e0b3b,
+    0 3px 0 #1e0b3b;
+}
+.turn-ribbon.player {
+  background: linear-gradient(180deg, #6938cc 0%, #3d1c87 55%, #27105c 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), 0 5px 0 #19093b, 0 8px 24px rgba(105, 56, 204, 0.65);
+}
+.turn-ribbon.enemy {
+  background: linear-gradient(180deg, #e63950 0%, #a81b30 55%, #6e0e1e 100%);
+  border-color: #ffbe55;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 5px 0 #420711, 0 8px 24px rgba(220, 40, 60, 0.6);
+}
+.turn-ribbon.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* Glossy Purple Bottom Roster Panel with Portrait Icons */
+#roster {
+  gap: 5px;
+  padding: 5px 6px calc(6px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(46, 22, 92, 0.88), rgba(24, 11, 52, 0.96));
+  border-top: 2.5px solid #f7c948;
+  box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.45);
+}
+.rc {
+  background: linear-gradient(180deg, #563499 0%, #341b66 100%);
+  border: 2px solid #f7c948;
+  border-radius: 12px;
+  padding: 4px 4px 5px;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), 0 3px 0 #180a36;
+  min-width: 0;
+}
+.rc.back {
+  border-color: #7cc4ff;
+  border-style: solid;
+  background: linear-gradient(180deg, #3c3a8f 0%, #24215c 100%);
+}
+.rc .rhead {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.rc .rp {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #2d5bd6, #18327a);
+  border: 1.5px solid #ffe066;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.rc .rmeta {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+.rc .rn {
+  font-size: 10px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 0 #1a0a36;
+  text-overflow: ellipsis;
+}
+.rc .rr {
+  font-size: 9px;
+  color: #ffd978;
+  font-weight: 700;
+  opacity: 0.95;
+}
+.rc .hp {
+  height: 7px;
+  background: #160a2e;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  margin-top: 3px;
+}
+.rc .hp i {
+  background: linear-gradient(180deg, #6ef57a, #2eb83d);
+}
+.rc .rh {
+  font-size: 9.5px;
+  color: #fff;
+  text-shadow: 0 1px 0 #160a2e;
+}
+
+/* Floating world HP bars */
+.ubar {
+  background: rgba(24, 12, 48, 0.82);
+  border: 1.5px solid rgba(247, 201, 72, 0.75);
+  border-radius: 6px;
+  padding: 2px 3px;
+}
+.ubar.foe {
+  border-color: rgba(255, 110, 122, 0.85);
+}
+.ubar.boss {
+  border: 2px solid #ffe066;
+  box-shadow: 0 0 10px rgba(255, 210, 74, 0.55);
+}
+
+/* Stalls, Event Cards, Member Pickers, Skill Tree, Mastery, Relics */
+.card, .ev-opt, .pick-card, .class-opt, .mastery-row, .best-row, .slot {
+  background: linear-gradient(180deg, rgba(64, 36, 118, 0.94), rgba(36, 18, 72, 0.96));
+  border: 2.5px solid #f7c948;
+  border-radius: 14px;
+  color: #ffffff;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.25), 0 3px 0 #170a33;
+}
+.tree-tip {
+  background: linear-gradient(180deg, #351d69, #201042);
+  border: 2.5px solid #f7c948;
+  border-radius: 14px;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.22);
+}
+.tree-wrap {
+  background: radial-gradient(circle at 50% 30%, rgba(72, 42, 138, 0.55), rgba(22, 11, 48, 0.88));
+  border: 2px solid rgba(247, 201, 72, 0.55);
+  border-radius: 14px;
+}
+.node {
+  border-color: #f7c948;
+  box-shadow: 0 3px 0 #170a33;
+}
+.saved-run {
+  background: linear-gradient(180deg, rgba(50, 28, 96, 0.88), rgba(28, 14, 58, 0.94));
+  border: 2px solid #f7c948;
+  border-radius: 14px;
+}
+
+@media (max-width: 380px) {
+  .turn-ribbon { font-size: 20px; padding: 7px 22px; }
+  .rc .rp { width: 18px; height: 18px; font-size: 11px; }
+  .rc .rn { font-size: 9.5px; }
+  .panel h2 { font-size: 19px; }
+  .logo h1 { font-size: 34px; }
+}
+
+/* v1.1 visual polish: crisp banner/turn-ribbon separation & 360px tree tabs fit */
+.banner { top: 13% !important; }
+.turn-ribbon { top: 23% !important; z-index: 9; }
+@media (max-width: 390px) {
+  .branch-tabs, .tree-tabs { gap: 3px !important; }
+  .branch-tab, .tree-tab { font-size: 11px !important; padding: 5px 5px !important; white-space: nowrap; }
+}
+
+#branchTabs { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#branchTabs::-webkit-scrollbar { display: none; }
+@media (max-width: 400px) {
+  #branchTabs { gap: 3px; }
+  .btab { font-size: 10.5px !important; padding: 5px 5px !important; flex: 1 1 auto; text-align: center; white-space: nowrap; }
+}

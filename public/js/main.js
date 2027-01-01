@@ -1,4 +1,4 @@
-// Crown Crew v1.0 - Parchment Biome Map, 10-rank Mastery + Perks, Class Skill-Tree Nodes.
+// Crown Crew v1.1 - Parchment Biome Map, 10-rank Mastery + Perks, Class Skill-Tree Nodes.
 // boss relics (4 rarities + Legendary specials), reserve bench & dismiss, 6 full 3-tier class trees.
 import * as THREE from '../vendor/three.module.js';
 import * as M from './models.js';
@@ -316,6 +316,44 @@ function updateFloats(dt) {
 }
 
 let bannerTimer = 0;
+let turnRibbonTimer = 0;
+let camZoom = null;
+const __v11 = { closeups: 0, banners: 0, slashes: 0 };
+if (typeof window !== 'undefined') window.__v11 = __v11;
+
+const CLASS_PORTRAIT = {
+  peasant: '🧑‍🌾', knight: '🛡️', spearman: '🔱', monk: '🙏', berserker: '🪓',
+  ranger: '🏹', squire: '⚔️', axeman: '🪓', duelist: '🤺', mage: '🧙', bard: '🎵',
+};
+
+function showTurnBanner(text, kind = 'player') {
+  const el = $('turnRibbon');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'turn-ribbon show ' + kind;
+  const b = $('banner');
+  if (b && b.classList.contains('show')) { b.classList.remove('show'); bannerTimer = 0; }
+  const sp = run ? run.fightSpeed : 1;
+  turnRibbonTimer = Math.max(0.16, 0.44 / Math.max(1, sp * 0.85));
+  __v11.banners++;
+}
+
+function triggerCamCloseUp(wx, wy, wz, kind = 'skill') {
+  if (!run || mode !== 'fight') return;
+  const sp = run.fightSpeed || 1;
+  const dur = Math.max(0.12, (kind === 'boss' ? 0.42 : 0.34) / Math.max(1, sp * 0.85));
+  const cz = run.z;
+  const baseX = run.fightRoadX ?? roadX(run.encounterDist);
+  const dx = wx - baseX;
+  camZoom = {
+    t: 0, dur, kind,
+    tx: wx - Math.sign(dx || 1) * 1.15,
+    ty: Math.max(1.75, wy + 0.55),
+    tzOff: (wz - cz) + (kind === 'boss' ? 5.2 : 3.9),
+    lx: wx, ly: wy + 0.1, lzOff: wz - cz,
+  };
+  __v11.closeups++;
+}
 function banner(text, dur = 1.0) { const b = $('banner'); b.textContent = text; b.classList.add('show'); bannerTimer = dur; }
 
 // ---------------- Combat ----------------
@@ -364,8 +402,9 @@ function showEvents(events) {
         src.lunge = 1;
         const cr = crewRigs.get(src.id)?.rig;
         if (cr) cr.triggerAttack(sp);
-        fx.spawnSkillBurst(src.x, 1.35, src.z, D.CLASSES[e.cls]?.colour || '#5ef0ff');
-        fx.addShake(0.16);
+        fx.spawnSkillBurst(src.x, 1.35, src.z, D.CLASSES[e.cls]?.colour || '#ffd84d');
+        triggerCamCloseUp(src.x, 1.45, src.z, 'skill');
+        fx.addShake(0.18);
         AudioFX.skill();
         floatText(e.ico + ' ' + e.name + '!', src.x, 2.45 + (src.slot % 3) * 0.52, src.z, 'skill', 1.05);
       }
@@ -394,8 +433,13 @@ function showEvents(events) {
         if (e.proj === 'arrow') AudioFX.arrow();
         else AudioFX.spell(e.proj);
       }
-      const big = e.dmg >= 14 || isB || !e.target.alive;
-      fx.spawnSparks(x, hy, z, !e.target.alive ? '#ffec70' : '#ffd24a', big ? 8 : 4);
+      const big = e.crit || e.dmg >= 14 || isB || !e.target.alive;
+      if (!e.proj) {
+        fx.spawnSlash(x, hy, z, e.crit ? '#ffe866' : '#ffffff', e.crit ? 1.42 : 1.12);
+        __v11.slashes++;
+      }
+      if (e.crit) triggerCamCloseUp(x, hy, z, 'crit');
+      fx.spawnSparks(x, hy, z, e.crit ? '#ffe866' : !e.target.alive ? '#ffec70' : '#ffd24a', e.crit ? 12 : big ? 8 : 4);
       fx.spawnBonk(x, hy, z, big);
       AudioFX.bonk(big);
       if (big) { fx.triggerHitStop(0.042); fx.addShake(isB ? 0.24 : 0.14); }
@@ -403,11 +447,12 @@ function showEvents(events) {
         AudioFX.death();
         if (isB) {
           fx.triggerBossSlowMo();
+          triggerCamCloseUp(x, hy + 0.4, z, 'boss');
           fx.spawnSparks(x, hy + 0.5, z, '#fff5a8', 18);
           AudioFX.horn();
         }
       }
-      floatText('-' + Math.max(1, Math.round(e.dmg)), x, isB ? 4.2 : e.target.kind === 'troll' ? 2.8 : 1.9, z, 'dmg-enemy');
+      floatText((e.crit ? '💥 ' : '-') + Math.max(1, Math.round(e.dmg)) + (e.crit ? '!' : ''), x, isB ? 5.2 : e.target.kind === 'troll' ? 3.2 : 2.3, z, e.crit ? 'skill' : 'dmg-enemy');
     } else if (e.type === 'hurt') {
       if (e.src) {
         e.src.lunge = 1;
@@ -421,10 +466,16 @@ function showEvents(events) {
         else cr.triggerHit(sp);
       }
       if (e.dmg >= 0.5) {
-        const big = e.dmg >= 12 || (e.src && D.isBossKind(e.src.kind));
+        const isBossAtk = !!(e.src && D.isBossKind(e.src.kind));
+        const big = e.dmg >= 12 || isBossAtk;
+        fx.spawnSlash(c.x, 1.15, c.z, isBossAtk ? '#ff7b54' : '#ffffff', isBossAtk ? 1.5 : 1.0);
         fx.spawnSparks(c.x, 1.1, c.z, '#ff8b6b', big ? 7 : 4);
         fx.spawnBonk(c.x, 1.1, c.z, big);
-        if (big) fx.addShake(0.18);
+        if (isBossAtk) {
+          const [bx, bz] = monsterPos(e.src);
+          triggerCamCloseUp(bx, 2.4, bz, 'boss');
+        }
+        if (big) fx.addShake(isBossAtk ? 0.28 : 0.18);
         floatText('-' + Math.max(1, Math.round(e.dmg)), c.x, 2.1, c.z, 'dmg-crew');
       }
       if (e.died) { AudioFX.death(); floatText('✖', c.x, 2.6, c.z, 'dmg-crew'); }
@@ -453,6 +504,7 @@ function showEvents(events) {
       const boss = e.target || run.monsters.find(m => D.isBossKind(m.kind));
       const mr = boss ? monsterRigs.get(boss)?.rig : null;
       if (mr) mr.enraged = true;
+      if (boss) { const [bx, bz] = monsterPos(boss); triggerCamCloseUp(bx, 2.8, bz, 'boss'); }
       banner(e.msg || '😡 Boss Phase 2!', 1.7);
       AudioFX.boss();
     } else if (e.type === 'idle') {
@@ -1920,13 +1972,13 @@ function updateFight(dt) {
   run.fightTime += dt;
   run.phaseT += fdt;
   if (run.phase === 'intro') {
-    if (run.phaseT >= INTRO_TIME) { run.phase = 'crew'; run.phaseT = 0; }
+    if (run.phaseT >= INTRO_TIME) { run.phase = 'crew'; run.phaseT = 0; showTurnBanner('YOUR TURN!', 'player'); }
     return;
   }
   if (run.phaseT >= TURN_TIME) {
     run.phaseT = 0;
-    if (run.phase === 'crew') { crewTurn(); if (mode === 'fight') run.phase = 'monster'; }
-    else { monsterTurn(); if (mode === 'fight') { run.phase = 'crew'; run.round++; } }
+    if (run.phase === 'crew') { crewTurn(); if (mode === 'fight') { run.phase = 'monster'; showTurnBanner('ENEMY TURN', 'enemy'); } }
+    else { monsterTurn(); if (mode === 'fight') { run.phase = 'crew'; run.round++; showTurnBanner('YOUR TURN!', 'player'); } }
   }
 }
 
@@ -2048,7 +2100,7 @@ function updateBars() {
     for (const m of run.monsters) {
       if (!m.alive) continue;
       const isB = D.isBossKind(m.kind);
-      const h = isB ? 4.2 : m.kind === 'troll' ? 2.6 : 1.9;
+      const h = isB ? 5.6 : m.kind === 'troll' ? 3.35 : 2.35;
       const [x, y, pz] = project(m.ox + campRoadX, h, base - 4.3 + m.oz);
       if (pz > 1) continue;
       const d = getBar(i++);
@@ -2076,56 +2128,84 @@ function updateRoster(visible) {
   const order = run.team.slice().sort((a, b) => a.slot - b.slot);
   el.innerHTML = order.map(c => {
     const cl = D.CLASSES[c.cls];
-    return `<div class="rc${c.slot >= 3 ? ' back' : ''}${c.alive ? '' : ' down'}" data-id="${c.id}" role="button" tabindex="0" aria-label="${cl.name} details"><div class="rn">${cl.name}</div><div class="rr">Lv ${fmt(c.level)}</div><div class="rr">${c.slot < 3 ? 'Front' : 'Back'}</div><div class="hp"><i style="width:${c.alive ? Math.max(0, c.hp / c.maxHp * 100) : 0}%"></i></div><div class="rh">${c.alive ? fmt(hpNumber(c)) + '/' + fmt(c.maxHp) : 'Fallen'}</div><div class="sk"><i style="width:${c.alive ? Math.min(100, ((c.skillCharge || 0) / D.SKILL_MAX) * 100) : 0}%"></i></div><div class="xp"><i style="width:${Math.min(100, c.xp / D.xpNeeded(c.level) * 100)}%"></i></div></div>`;
+    const ico = CLASS_PORTRAIT[D.classRoot(c.cls)] || '⚔️';
+    return `<div class="rc${c.slot >= 3 ? ' back' : ''}${c.alive ? '' : ' down'}" data-id="${c.id}" role="button" tabindex="0" aria-label="${cl.name} details"><div class="rhead"><span class="rp">${ico}</span><div class="rmeta"><div class="rn">${cl.name}</div><div class="rr">Lv${fmt(c.level)} · ${c.slot < 3 ? 'F' : 'B'}</div></div></div><div class="hp"><i style="width:${c.alive ? Math.max(0, c.hp / c.maxHp * 100) : 0}%"></i></div><div class="rh">${c.alive ? fmt(hpNumber(c)) + '/' + fmt(c.maxHp) : 'Fallen'}</div><div class="sk"><i style="width:${c.alive ? Math.min(100, ((c.skillCharge || 0) / D.SKILL_MAX) * 100) : 0}%"></i></div><div class="xp"><i style="width:${Math.min(100, c.xp / D.xpNeeded(c.level) * 100)}%"></i></div></div>`;
   }).join('');
 }
 
+let camLookX = 0;
 function updateCamera(dt) {
   const cz = run ? run.z : 0;
   const cd = run ? run.dist : 0;
   const stepDt = Math.min(0.05, dt || 0.016);
-  const k = 1 - Math.exp(-stepDt * 5.2);
+  const k = 1 - Math.exp(-stepDt * 6.0);
   const inTravel = run && mode === 'run';
   const inMenu = !run;
 
-  let tX = roadX(cd + 3);
-  let tY = 9.6;
-  let tZOff = 11.8;
-  let tLookY = 0.9;
-  let tLookZOff = -6.0;
+  let tX = roadX(cd + 1.5);
+  let tY = 3.35;
+  let tZOff = 7.2;
+  let tLookX = tX;
+  let tLookY = 1.85;
+  let tLookZOff = -7.0;
   let tRoll = 0;
 
   if (inTravel) {
     const distToCamp = Math.max(0, run.encounterDist - run.dist);
     const approach = Math.max(0, Math.min(1, 1 - distToCamp / 18));
-    tX = roadX(cd + 1.5);
-    tY = 5.15 - approach * 0.35;
-    tZOff = 8.5 - approach * 0.85;
-    tLookY = 1.85 - approach * 0.25;
-    tLookZOff = -15.5;
+    tX = roadX(cd + 1.2);
+    tY = 3.6 - approach * 0.25;
+    tZOff = 6.4 - approach * 0.55;
+    tLookX = tX + (roadX(cd + 16) - tX) * 0.42;
+    tLookY = 1.75 - approach * 0.15;
+    tLookZOff = -18.0;
     const roadCurve = roadX(cd + 8) - roadX(cd);
-    tRoll = Math.max(-0.035, Math.min(0.035, -roadCurve * 0.009));
+    tRoll = Math.max(-0.025, Math.min(0.025, -roadCurve * 0.006));
   } else if (inMenu) {
-    tX = roadX(0); tY = 5.2; tZOff = 8.0; tLookY = 1.6; tLookZOff = -12;
+    tX = roadX(0) - 0.8; tY = 3.7; tZOff = 6.8;
+    tLookX = roadX(0) + 0.3; tLookY = 1.55; tLookZOff = -13.0;
   } else if (run) {
-    tX = run.fightRoadX ?? roadX(run.encounterDist);
-    if (biomeIdx % 2 === 1) { tY = 7.6; tZOff = 10.6; tLookY = 1.2; }
+    const fxRoad = run.fightRoadX ?? roadX(run.encounterDist);
+    tX = fxRoad - 1.35;
+    tY = biomeIdx % 2 === 1 ? 3.15 : 3.4;
+    tZOff = 7.35;
+    tLookX = fxRoad + 0.42;
+    tLookY = 2.05;
+    tLookZOff = -6.8;
+  }
+
+  if (camZoom && mode === 'fight') {
+    camZoom.t += stepDt;
+    if (camZoom.t >= camZoom.dur) {
+      camZoom = null;
+    } else {
+      const w = Math.sin((camZoom.t / camZoom.dur) * Math.PI);
+      const blend = w * 0.68;
+      tX += (camZoom.tx - tX) * blend;
+      tY += (camZoom.ty - tY) * blend;
+      tZOff += (camZoom.tzOff - tZOff) * blend;
+      tLookX += (camZoom.lx - tLookX) * blend;
+      tLookY += (camZoom.ly - tLookY) * blend;
+      tLookZOff += (camZoom.lzOff - tLookZOff) * blend;
+    }
+  } else if (camZoom && mode !== 'fight') {
+    camZoom = null;
   }
 
   camX += (tX - camX) * k;
   camY += (tY - camY) * k;
   camZOff += (tZOff - camZOff) * k;
+  camLookX += (tLookX - camLookX) * k;
   camLookY += (tLookY - camLookY) * k;
   camLookZOff += (tLookZOff - camLookZOff) * k;
   camRoll += (tRoll - camRoll) * k;
 
-  const swayY = inTravel ? Math.sin(elapsed * 7.2) * 0.055 : 0;
-  const swayX = inTravel ? Math.cos(elapsed * 3.6) * 0.045 : 0;
+  const swayY = inTravel ? Math.sin(elapsed * 6.4) * 0.024 : 0;
+  const swayX = inTravel ? Math.cos(elapsed * 3.2) * 0.018 : 0;
   const [shX, shY] = fx.getShakeOffset(elapsed);
-  const lookX = inTravel ? camX + (roadX(cd + 16) - camX) * 0.45 : camX;
 
   camera.position.set(camX + swayX + shX, camY + swayY + shY, cz + camZOff);
-  camera.lookAt(lookX, camLookY, cz + camLookZOff);
+  camera.lookAt(camLookX, camLookY, cz + camLookZOff);
   camera.rotation.z += camRoll;
 }
 
@@ -2143,6 +2223,7 @@ function frame(now) {
   const dt = stepped * simScale;
   elapsed += dt;
   if (bannerTimer > 0) { bannerTimer -= raw; if (bannerTimer <= 0) $('banner').classList.remove('show'); }
+  if (turnRibbonTimer > 0) { turnRibbonTimer -= raw; if (turnRibbonTimer <= 0) { const tr = $('turnRibbon'); if (tr) tr.classList.remove('show'); } }
   if (!paused && run) {
     if (mode === 'run') updateRun(dt);
     else if (mode === 'fight') updateFight(dt);
