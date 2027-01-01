@@ -1,5 +1,5 @@
 // Crown Crew service worker. Network-first so a new build is never stuck behind the cache.
-const VERSION = 'v1.1';
+const VERSION = 'v1.1.1';
 const CACHE = 'crown-crew-' + VERSION;
 self.addEventListener('install', () => { /* wait until the page asks to activate, unless first install */ if (!self.registration.active) self.skipWaiting(); });
 self.addEventListener('activate', (e) => {

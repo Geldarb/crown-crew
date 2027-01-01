@@ -1,6 +1,6 @@
 {
   "name": "crown-crew",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Crown Crew v0.5 - a cartoon medieval crowd-runner roguelike (static site)",
   "scripts": {

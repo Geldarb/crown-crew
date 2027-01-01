@@ -791,60 +791,152 @@ export class MonsterRig {
       this.body.add(this.armL, this.armR);
 
     } else {
-      // Ogre Warlord Boss
-      const skin = '#b84238';
-      this.legL = mk(new THREE.BoxGeometry(0.56, 0.85, 0.56), skin);
-      this.legL.position.set(-0.46, 0.42, 0);
-      this.legR = mk(new THREE.BoxGeometry(0.56, 0.85, 0.56), skin);
-      this.legR.position.set(0.46, 0.42, 0);
-      this.body.add(this.legL, this.legR);
+      // Ogre Warlord Boss: chunky articulated low-poly ogre
+      const skin = '#b9573e', darkSkin = '#93432f', bellyCol = '#d99568';
+      const fur = '#6b4b35', leather = '#553522', iron = '#596275', ironLight = '#8993a6';
+      const bone = '#f5e6bf', gold = '#f2c444';
+      const cache = new Map();
+      const geoCache = new Map();
+      const G = (name, make) => { if (!geoCache.has(name)) geoCache.set(name, make()); return geoCache.get(name); };
+      const part = (parent, shape, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => {
+        if (!cache.has(hex)) {
+          const mat = new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
+          this.mats.push(mat); cache.set(hex, mat);
+        }
+        const geo = G(shape, () => {
+          if (shape === 'cone') return new THREE.ConeGeometry(1, 1, 6);
+          if (shape === 'cyl') return new THREE.CylinderGeometry(1, 1, 1, 8);
+          if (shape === 'taper') return new THREE.CylinderGeometry(1, 0.72, 1, 7);
+          if (shape === 'box') return new THREE.BoxGeometry(1, 1, 1);
+          return new THREE.SphereGeometry(1, 9, 7);
+        });
+        const mesh = new THREE.Mesh(geo, cache.get(hex));
+        mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz); mesh.rotation.set(rx, ry, rz);
+        parent.add(mesh); return mesh;
+      };
+      const joint = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 
-      this.torso = mk(new THREE.BoxGeometry(1.75, 1.5, 1.15), skin);
-      this.torso.position.y = 1.55;
+      // Fur cape behind the shoulders
+      part(this.body, 'ball', '#6e2338', 0, 1.75, -0.48, 1.02, 1.15, 0.28, -0.12);
+      part(this.body, 'ball', fur, 0, 2.27, -0.12, 1.12, 0.40, 0.57);
+
+      const knees = [];
+      for (const s of [-1, 1]) {
+        const leg = joint(this.body, s * 0.48, 1.0, 0);
+        part(leg, 'ball', skin, 0, -0.25, 0, 0.36, 0.40, 0.37);
+        const knee = joint(leg, s * 0.02, -0.48, 0.02);
+        part(knee, 'ball', darkSkin, 0, -0.02, 0.17, 0.24, 0.20, 0.23);
+        part(knee, 'ball', skin, 0, -0.23, -0.01, 0.27, 0.32, 0.28);
+        part(knee, 'cyl', leather, 0, -0.32, 0, 0.29, 0.20, 0.29);
+        part(knee, 'ball', fur, 0, -0.22, 0, 0.33, 0.12, 0.32);
+        part(knee, 'ball', '#432b20', 0, -0.43, 0.12, 0.35, 0.16, 0.45);
+        for (const k of [-1, 0, 1]) part(knee, 'ball', skin, k * 0.19, -0.43, 0.49, 0.12, 0.10, 0.12);
+        this.body.add(leg);
+        if (s < 0) this.legL = leg; else this.legR = leg;
+        knees.push(knee);
+      }
+
+      this.torso = joint(this.body, 0, 1.55, 0);
       this.body.add(this.torso);
-      const plate = mk(new THREE.BoxGeometry(1.85, 0.44, 1.22), '#3c3e4a');
-      plate.position.y = 1.05;
-      this.body.add(plate);
-      for (const s of [-1, 1]) {
-        const pad = mk(new THREE.SphereGeometry(0.46, 8, 6), '#4a4d5c');
-        pad.position.set(s * 1.02, 2.15, 0);
-        this.body.add(pad);
-        const spk = mk(new THREE.ConeGeometry(0.1, 0.45, 5), '#e2e6ef');
-        spk.position.set(s * 1.08, 2.65, 0); spk.rotation.z = -s * 0.35;
-        this.body.add(spk);
+      part(this.torso, 'taper', leather, 0, -0.57, 0, 0.76, 0.48, 0.55);
+      part(this.torso, 'taper', '#8d2938', 0, -0.69, 0.51, 0.35, 0.67, 0.12);
+      part(this.torso, 'ball', skin, 0, 0.58, -0.04, 1.05, 0.67, 0.58);
+      part(this.torso, 'ball', darkSkin, 0, 0.78, -0.24, 0.86, 0.53, 0.52);
+      for (const s of [-1, 1]) part(this.torso, 'ball', '#c36548', s * 0.40, 0.62, 0.30, 0.49, 0.30, 0.34);
+      part(this.torso, 'ball', skin, 0, -0.04, 0.13, 0.94, 0.73, 0.73);
+      part(this.torso, 'ball', bellyCol, 0, -0.10, 0.43, 0.66, 0.54, 0.46);
+      part(this.torso, 'ball', darkSkin, 0, -0.15, 0.895, 0.075, 0.10, 0.025);
+
+      part(this.torso, 'cyl', leather, 0, -0.48, 0.08, 0.88, 0.25, 0.68);
+      part(this.torso, 'cyl', gold, 0, -0.46, 0.77, 0.24, 0.09, 0.24, Math.PI / 2);
+      part(this.torso, 'cyl', '#8e2535', 0, -0.46, 0.825, 0.13, 0.06, 0.13, Math.PI / 2);
+      // Diagonal leather harness and tooth necklace
+      part(this.torso, 'box', leather, 0, 0.40, 0.57, 0.18, 1.45, 0.10, -0.08, 0, -0.88);
+      part(this.torso, 'ball', gold, 0.05, 0.40, 0.66, 0.13, 0.13, 0.07);
+      for (let i = -2; i <= 2; i++) {
+        part(this.torso, 'ball', leather, i * 0.16, 0.91 - (2 - Math.abs(i)) * 0.08, 0.55, 0.10, 0.08, 0.09);
+        part(this.torso, 'cone', bone, i * 0.16, 0.75 - (2 - Math.abs(i)) * 0.08, 0.61, 0.07, 0.25, 0.07, Math.PI);
       }
 
-      this.head = new THREE.Group();
-      this.head.position.set(0, 2.65, 0.1);
-      const skull = mk(new THREE.SphereGeometry(0.54, 9, 7), skin);
-      this.head.add(skull);
-      const crown = mk(new THREE.CylinderGeometry(0.46, 0.42, 0.34, 7), '#f2c94c');
-      crown.position.y = 0.48;
-      this.head.add(crown);
+      this.head = joint(this.body, 0, 2.72, 0.24);
+      part(this.body, 'cyl', darkSkin, 0, 2.40, 0.10, 0.38, 0.38, 0.36);
+      part(this.head, 'ball', skin, 0, 0.08, -0.03, 0.52, 0.52, 0.46);
+      part(this.head, 'box', darkSkin, 0, -0.13, 0.40, 0.68, 0.15, 0.13);
+      part(this.head, 'ball', '#c76b4d', 0, -0.30, 0.20, 0.55, 0.27, 0.43);
+      part(this.head, 'ball', '#cc7050', 0, 0.00, 0.47, 0.19, 0.17, 0.20);
       for (const s of [-1, 1]) {
-        const horn = mk(new THREE.ConeGeometry(0.1, 0.55, 5), '#f5ebd2');
-        horn.position.set(s * 0.48, 0.35, 0); horn.rotation.z = -s * 0.85;
-        this.head.add(horn);
-        const eye = mk(new THREE.BoxGeometry(0.12, 0.08, 0.06), '#fff04a');
-        eye.position.set(s * 0.18, 0.08, 0.48);
-        this.head.add(eye);
+        part(this.head, 'ball', '#43251e', s * 0.08, -0.04, 0.65, 0.045, 0.035, 0.025);
+        part(this.head, 'ball', '#3d2822', s * 0.22, 0.13, 0.40, 0.17, 0.13, 0.09);
+        part(this.head, 'ball', '#fff0a0', s * 0.22, 0.13, 0.47, 0.115, 0.085, 0.06);
+        part(this.head, 'ball', '#291b18', s * 0.21, 0.13, 0.525, 0.045, 0.065, 0.025);
+        part(this.head, 'box', '#4b2b20', s * 0.23, 0.27, 0.43, 0.39, 0.13, 0.18, 0, 0, s * 0.28);
+        part(this.head, 'cone', bone, s * 0.31, -0.10, 0.55, 0.105, 0.40, 0.10, -0.10, 0, -s * 0.16);
+        part(this.head, 'cone', skin, s * 0.61, 0.04, -0.02, 0.19, 0.48, 0.13, 0, 0, -s * 1.22);
+        part(this.head, 'cone', darkSkin, s * 0.63, 0.04, 0.09, 0.10, 0.28, 0.06, 0, 0, -s * 1.22);
+        // Curved horns: outward base, upward middle and pointed tip
+        part(this.head, 'cyl', gold, s * 0.47, 0.34, -0.02, 0.20, 0.12, 0.20, 0, 0, -s * 1.0);
+        part(this.head, 'taper', bone, s * 0.61, 0.43, -0.02, 0.18, 0.38, 0.18, 0, 0, -s * 1.0);
+        part(this.head, 'ball', bone, s * 0.77, 0.55, -0.02, 0.16, 0.16, 0.16);
+        part(this.head, 'cone', bone, s * 0.81, 0.77, 0.00, 0.15, 0.48, 0.15, 0.08, 0, -s * 0.16);
       }
-      this.body.add(this.head);
+      part(this.head, 'cyl', gold, 0, 0.55, -0.04, 0.30, 0.16, 0.28);
+      part(this.head, 'cyl', '#8e2535', 0, 0.64, -0.04, 0.27, 0.05, 0.25);
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2 + Math.PI / 2;
+        part(this.head, 'cone', gold, Math.cos(a) * 0.25, 0.74, -0.04 + Math.sin(a) * 0.23, 0.10, 0.25, 0.10);
+      }
+      part(this.head, 'ball', '#d93445', 0, 0.56, 0.25, 0.08, 0.08, 0.05);
 
-      this.armL = new THREE.Group(); this.armL.position.set(-1.12, 2.0, 0);
-      const aL = mk(new THREE.BoxGeometry(0.46, 1.25, 0.46), skin); aL.position.y = -0.52;
-      this.armL.add(aL);
-      this.armR = new THREE.Group(); this.armR.position.set(1.12, 2.0, 0);
-      const aR = mk(new THREE.BoxGeometry(0.46, 1.25, 0.46), skin); aR.position.y = -0.52;
-      const axeShaft = mk(new THREE.CylinderGeometry(0.08, 0.08, 2.3, 6), '#52341c');
-      axeShaft.rotation.x = Math.PI / 2; axeShaft.position.set(0, -1.0, 0.85);
-      const axeHead = mk(new THREE.BoxGeometry(0.14, 0.95, 0.65), '#dde4ee');
-      axeHead.position.set(0, -1.0, 1.78);
-      this.armR.add(aR, axeShaft, axeHead);
-      this.body.add(this.armL, this.armR);
+      const elbows = [];
+      for (const s of [-1, 1]) {
+        const arm = joint(this.body, s * 1.02, 2.14, 0);
+        part(arm, 'ball', skin, s * 0.08, -0.28, 0, 0.38, 0.45, 0.37, 0, 0, s * 0.15);
+        part(arm, 'ball', fur, -s * 0.02, 0.12, 0, 0.52, 0.30, 0.49);
+        part(arm, 'ball', iron, s * 0.08, 0.25, 0, 0.51, 0.32, 0.49);
+        part(arm, 'box', gold, s * 0.12, 0.13, 0.40, 0.66, 0.09, 0.12, 0, 0, -s * 0.25);
+        part(arm, 'cone', bone, s * 0.18, 0.65, 0, 0.13, 0.43, 0.13, 0, 0, -s * 0.38);
+        const elbow = joint(arm, s * 0.15, -0.62, 0);
+        part(elbow, 'ball', darkSkin, 0, 0, 0, 0.28, 0.27, 0.28);
+        part(elbow, 'ball', skin, s * 0.03, -0.27, 0.04, 0.36, 0.40, 0.35);
+        part(elbow, 'cyl', iron, s * 0.04, -0.34, 0.05, 0.36, 0.29, 0.36);
+        part(elbow, 'cyl', gold, s * 0.04, -0.20, 0.05, 0.37, 0.07, 0.37);
+        part(elbow, 'cone', bone, s * 0.42, -0.33, 0.05, 0.10, 0.27, 0.10, 0, 0, -s * Math.PI / 2);
+        part(elbow, 'ball', '#c36548', s * 0.04, -0.66, 0.07, 0.31, 0.29, 0.30);
+        for (let k = 0; k < 3; k++) part(elbow, 'ball', darkSkin, s * 0.04 + (k - 1) * 0.16, -0.65, 0.34, 0.09, 0.12, 0.07);
+
+        if (s < 0) {
+          this.armL = arm;
+          // Round wooden shield on the left arm
+          part(elbow, 'cyl', iron, -0.39, -0.28, 0.18, 0.52, 0.13, 0.52, 0, 0.55, Math.PI / 2);
+          part(elbow, 'cyl', '#87552f', -0.45, -0.28, 0.20, 0.43, 0.12, 0.43, 0, 0.55, Math.PI / 2);
+          part(elbow, 'ball', ironLight, -0.53, -0.28, 0.23, 0.14, 0.18, 0.18);
+        } else {
+          this.armR = arm;
+          // Heavy iron-banded war club, held upright
+          const club = joint(elbow, 0.04, -0.65, 0.16);
+          club.rotation.z = -0.28;
+          club.rotation.x = 0.18;
+          part(club, 'cyl', leather, 0, 0.40, 0, 0.10, 1.35, 0.10);
+          part(club, 'ball', '#80512e', 0, 1.30, 0, 0.34, 0.61, 0.34);
+          part(club, 'cyl', iron, 0, 1.08, 0, 0.32, 0.14, 0.32);
+          part(club, 'cyl', iron, 0, 1.52, 0, 0.31, 0.14, 0.31);
+          part(club, 'cone', ironLight, 0, 1.98, 0, 0.14, 0.30, 0.14);
+          for (let k = 0; k < 6; k++) {
+            const a = k / 6 * Math.PI * 2;
+            const spike = joint(club, Math.cos(a) * 0.34, 1.30, Math.sin(a) * 0.34);
+            spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+            part(spike, 'cone', ironLight, 0.08 * 0, 0, 0, 0.10, 0.28, 0.10);
+          }
+          part(club, 'ball', gold, 0, -0.30, 0, 0.15, 0.15, 0.15);
+        }
+        elbows.push(elbow);
+      }
+      this.ogreElbows = elbows;
+      this.ogreKnees = knees;
+      // Keep the whole boss within the existing boss height and HP-bar placement
+      this.body.scale.setScalar(0.94);
     }
   }
-
   setState(state) { if (!this.dead) this.state = state; }
   triggerAttack() { if (!this.dead) this.atkT = 1; }
   triggerHit() { if (!this.dead) this.hitFlash = 1; }
@@ -886,6 +978,13 @@ export class MonsterRig {
       this.armL.rotation.x = w * 0.35;
       this.body.rotation.x = 0;
     }
+    if (this.ogreElbows) {
+      const swing = this.atkT > 0 ? Math.sin(this.atkT * Math.PI) : 0;
+      this.ogreElbows[0].rotation.x = -0.25 - 0.45 * swing;
+      this.ogreElbows[1].rotation.x = -0.20 - 0.55 * swing;
+      this.ogreKnees[0].rotation.x = 0.08 + Math.max(0, -w) * 0.12;
+      this.ogreKnees[1].rotation.x = 0.08 + Math.max(0, w) * 0.12;
+    }
   }
 
   dispose() {
@@ -897,7 +996,7 @@ export function createMonsterRig(kind, armoured = false, eliteColor = null) {
   const rig = _createMonsterRigInner(kind, armoured);
   // v1.1 Knighthood scale: monsters loom larger in the low over-the-shoulder fight view
   const isBoss = kind.startsWith('boss_') || kind === 'ogre';
-  const loomScale = isBoss ? 1.36 : kind === 'troll' ? 1.28 : 1.22;
+  const loomScale = kind === 'boss' ? 1.22 : isBoss ? 1.36 : kind === 'troll' ? 1.28 : 1.22;
   rig.root.scale.setScalar(loomScale);
   if (eliteColor) {
     const aura = new THREE.Mesh(

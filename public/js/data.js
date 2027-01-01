@@ -1,7 +1,7 @@
-// Crown Crew v1.1: data, saving/migration, 10-rank mastery + perks, class skill-tree nodes, parchment biome map.
+// Crown Crew v1.1.1: data, saving/migration, 10-rank mastery + perks, class skill-tree nodes, linear runs.
 // market stalls (pick 2 of 4), reserve bench, and pure battle engine (no DOM, no Three.js).
 
-export const VERSION = 'v1.1';
+export const VERSION = 'v1.1.1';
 export const SAVE_KEY = 'crowncrew.save.v1';
 export const SAVE_VERSION = 9;
 export const SKILL_MAX = 100;
@@ -222,7 +222,7 @@ export const MONSTERS = {
   troll:         { name: 'Troll',           ico: '👹', hp: 60,  atk: 9,   big: true,   r: 1.0, desc: 'Heavy bruiser with huge HP. Weak to Spearmen.' },
   cultist:       { name: 'Dark Cultist',    ico: '🔮', hp: 28,  atk: 4.0, support: true, r: 0.55, desc: 'Heals (+18% HP) and buffs (+12% ATK) hurt allies.' },
   wraith:        { name: 'Dread Wraith',    ico: '👻', hp: 34,  atk: 6.4, dodge: 0.35, drain: true, r: 0.60, desc: 'Dodges 35% of hits and drains 40% damage as HP.' },
-  boss:          { name: 'Ogre Warlord',    ico: '👑', hp: 365, atk: 12,  boss: true, big: true, r: 2.2, desc: 'Meadow Boss. Phase 2 (≤50% HP): Enrages & hits both rows!' },
+  boss:          { name: 'Ogre Warlord',    ico: '👑', hp: 580, atk: 14,  boss: true, big: true, r: 2.2, desc: 'Meadow Boss. Phase 2 (≤50% HP): Enrages & hits both rows!' },
   boss_witch:    { name: 'Forest Witch',    ico: '🧙‍♀️', hp: 540, atk: 13,  boss: true, big: true, r: 1.8, desc: 'Dark Forest Boss. Phase 2: Summons 2 Wolves & curses ATK!' },
   boss_boneking: { name: 'Bone King',       ico: '☠️', hp: 620, atk: 15,  boss: true, big: true, r: 2.0, desc: 'Dusk/Haunted Boss. Phase 2: Raises 2 Skeletons & powers up!' },
 };
@@ -994,9 +994,9 @@ export function encounterFor(fightNo, rng = Math.random) {
 }
 
 export function crownsFor(run, bonusMul) {
-  const distance = Math.floor(run.distance / 4);
+  const distance = Math.floor(run.distance / 7);
   const kills = Math.floor(run.kills * 0.5);
-  const fights = run.fightsWon * 9;
+  const fights = run.fightsWon * 3;
   const bosses = run.bosses * 45;
   const elites = (run.elites || 0) * (15 + (run.eliteCrownBonus || 0));
   const sub = distance + kills + fights + bosses + elites;
@@ -1155,13 +1155,11 @@ export function autoFormation(team) {
 }
 
 // ---------- Battle Engine (all 6 class trees + relics + projectiles + status effects) ----------
-export function makeMonsters(fightNo, rng, opts = {}) {
-  const effFight = opts.forceBoss ? (actOf(fightNo) + 1) * 10 : fightNo;
-  const kinds = encounterFor(effFight, rng);
-  const sc = enemyScale(effFight);
-  const armoured = actOf(effFight) >= 1;
-  const wantElite = opts.forceElite != null ? !!opts.forceElite : isEliteFight(effFight);
-  const eliteMod = (wantElite && !opts.forceBoss && !isBossFight(effFight)) ? ELITE_MOD_KEYS[Math.floor(rng() * ELITE_MOD_KEYS.length)] : null;
+export function makeMonsters(fightNo, rng) {
+  const kinds = encounterFor(fightNo, rng);
+  const sc = enemyScale(fightNo);
+  const armoured = actOf(fightNo) >= 1;
+  const eliteMod = isEliteFight(fightNo) ? ELITE_MOD_KEYS[Math.floor(rng() * ELITE_MOD_KEYS.length)] : null;
   return kinds.map((k, i) => {
     const m = MONSTERS[k];
     let hp = m.hp * sc.hp * (armoured && !isBossKind(k) ? 1.3 : 1);
@@ -1765,7 +1763,7 @@ export function makeStallOffers(state, rng, eliteLoot = false) {
   const offers = [];
 
   // Recruit appears roughly every 3rd stall (fights 2, 5, 8, 11, ...)
-  const recruitDue = state.team.length < 3 || (f - (state.lastRecruitOffer ?? -3)) >= 2;
+  const recruitDue = (f - (state.lastRecruitOffer || -1)) >= 3;
   if (eliteLoot) {
     const minRar = (b.eliteHunter || 0) > 0 ? 2 : 1; // Rare+, or Epic+ with Elite Hunter!
     const g = rollGear(f, (b.quality || 0) + 1, rng, minRar);
@@ -1777,7 +1775,7 @@ export function makeStallOffers(state, rng, eliteLoot = false) {
     state.lastRecruitOffer = f;
   }
 
-  const atkPct = Math.round(15 * (b.stall || 1));
+  const atkPct = Math.round(10 * (b.stall || 1));
   const healPct = Math.round(45 * (b.stall || 1));
 
   const generators = [
@@ -1785,11 +1783,11 @@ export function makeStallOffers(state, rng, eliteLoot = false) {
     () => ({ kind: 'healAll', ico: '✚', title: 'Field Healer', sub: `Heal all +${healPct}% & revive fallen`, val: healPct / 100, cls: 'recruit' }),
     () => rollGear(f, b.quality, rng, 0),
     () => {
-      const val = Math.round((22 + f * 2.2) * (1 + b.quality * 0.15));
+      const val = Math.round((16 + f * 1.8) * (1 + b.quality * 0.15));
       return { kind: 'hp', val, ico: '❤️', title: '+' + val + ' Max HP', sub: 'Boosts one unit + heals', cls: 'up' };
     },
     () => {
-      const val = +(4.8 + f * 0.45 + b.quality * 0.8).toFixed(1);
+      const val = +(3.5 + f * 0.35 + b.quality * 0.7).toFixed(1);
       return { kind: 'atk', val, ico: '⚔️', title: '+' + val + ' Base ATK', sub: 'Boosts one unit permanently', cls: 'up' };
     },
     () => {
@@ -1829,11 +1827,7 @@ export function makeRecruitMember(state) {
 }
 
 export function applyOffer(state, offer, member = null) {
-  const b = state.bonus;
-  if (offer.kind === 'atkBuff') {
-    state.atkBuff = +(state.atkBuff + offer.val).toFixed(2);
-    return { ok: true };
-  }
+  // Offers retained from a saved v1.0/v1.1 treasure stop.
   if (offer.kind === 'treasureCrowns') {
     state.eventCrowns = (state.eventCrowns || 0) + (offer.crowns || 25);
     grantXp(state, offer.xp || 18);
@@ -1844,6 +1838,11 @@ export function applyOffer(state, offer, member = null) {
     for (const c of [...state.team, ...(state.bench || [])]) {
       if (c.alive) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.30);
     }
+    return { ok: true };
+  }
+  const b = state.bonus;
+  if (offer.kind === 'atkBuff') {
+    state.atkBuff = +(state.atkBuff + offer.val).toFixed(2);
     return { ok: true };
   }
   if (offer.kind === 'healAll') {
@@ -2067,244 +2066,4 @@ export function applyRoadEvent(state, ev, idx, rng = Math.random) {
     return { msg: '+16 XP & +15 Shield!' };
   }
   return { msg: 'Onward!' };
-}
-
-
-// ---------- Parchment Biome Map (v1.0: branching 10-layer DAG converging on the Boss) ----------
-export const MAP_NODE_TYPES = {
-  fight:    { id: 'fight',    ico: '⚔️', label: 'Fight',    desc: 'Battle a band of monsters for XP & Crowns.' },
-  elite:    { id: 'elite',    ico: '☠️', label: 'Elite',    desc: 'Tougher modified camp. Bonus Crowns, Epic+ loot & relic odds.' },
-  stall:    { id: 'stall',    ico: '🏪', label: 'Market',   desc: 'Free Market Stall: pick upgrades, gear, heals or recruits.' },
-  event:    { id: 'event',    ico: '❓', label: 'Event',    desc: 'A roadside encounter with tactical choices.' },
-  shrine:   { id: 'shrine',   ico: '⛩️', label: 'Shrine',   desc: 'Ancient altar offering powerful blessings at a price.' },
-  treasure: { id: 'treasure', ico: '💰', label: 'Loot', desc: 'A hidden chest: claim free Rare+ gear, Crowns or warband buffs.' },
-  boss:     { id: 'boss',     ico: '👑', label: 'Boss',     desc: 'Biome Boss! Defeat to claim a Class Relic and enter the next biome.' },
-};
-
-export function generateBiomeMap(act, rng) {
-  const biome = BIOMES[act % BIOMES.length];
-  const rowLayouts = [
-    ['fight', 'fight', 'fight'],                 // Row 0: Entry fights
-    ['stall', 'fight', 'event'],                 // Row 1: Early stall / fight / event
-    ['fight', 'treasure', 'fight'],              // Row 2: Combat or treasure
-    ['elite', 'fight', 'stall'],                 // Row 3: First Elite option
-    ['shrine', 'event', 'fight'],                // Row 4: Mid-biome Shrine / Event / Fight
-    ['fight', 'stall', 'treasure'],              // Row 5: Mid-biome Stall / Treasure
-    ['elite', 'fight', 'shrine'],                // Row 6: Second Elite / Shrine
-    ['fight', 'event', 'fight'],                 // Row 7: Late biome clash
-    ['stall', 'shrine'],                         // Row 8: Pre-boss prep (guaranteed Stall!)
-    ['boss'],                                    // Row 9: Biome Boss
-  ];
-
-  const shuffle = (arr) => {
-    const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  };
-
-  const nodes = [];
-  const rows = [];
-  let nid = 0;
-
-  for (let r = 0; r < rowLayouts.length; r++) {
-    let types = rowLayouts[r];
-    if (r === 0) {
-      types = rng() < 0.5 ? ['fight', 'fight'] : ['fight', 'fight', 'fight'];
-    } else if (r >= 1 && r <= 7) {
-      types = shuffle(types);
-      if (r !== 1 && r !== 3 && rng() < 0.25) types = types.slice(0, 2);
-    } else if (r === 8) {
-      types = rng() < 0.5 ? ['stall', 'shrine'] : ['shrine', 'stall'];
-    }
-
-    const rowIds = [];
-    const count = types.length;
-    for (let i = 0; i < count; i++) {
-      const id = 'n' + (nid++);
-      const baseX = count === 1 ? 50 : count === 2 ? (i === 0 ? 30 : 70) : (i === 0 ? 20 : i === 1 ? 50 : 80);
-      const jitter = count === 1 ? 0 : Math.round((rng() - 0.5) * 8);
-      const node = {
-        id,
-        row: r,
-        col: i,
-        x: Math.max(14, Math.min(86, baseX + jitter)),
-        type: types[i],
-        fightNo: act * 10 + r + 1,
-        next: [],
-      };
-      nodes.push(node);
-      rowIds.push(id);
-    }
-    rows.push(rowIds);
-  }
-
-  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
-  for (let r = 0; r < rows.length - 1; r++) {
-    const cur = rows[r].map(id => byId[id]);
-    const nxt = rows[r + 1].map(id => byId[id]);
-    if (nxt.length === 1) {
-      for (const a of cur) a.next.push(nxt[0].id);
-      continue;
-    }
-    const incoming = new Set();
-    for (const a of cur) {
-      const sorted = nxt.slice().sort((u, v) => Math.abs(u.x - a.x) - Math.abs(v.x - a.x));
-      a.next.push(sorted[0].id);
-      incoming.add(sorted[0].id);
-      if (sorted[1] && Math.abs(sorted[1].x - a.x) <= 46 && rng() < 0.62) {
-        a.next.push(sorted[1].id);
-        incoming.add(sorted[1].id);
-      }
-    }
-    for (const b of nxt) {
-      if (incoming.has(b.id)) continue;
-      const closest = cur.slice().sort((u, v) => Math.abs(u.x - b.x) - Math.abs(v.x - b.x))[0];
-      if (!closest.next.includes(b.id)) closest.next.push(b.id);
-    }
-  }
-
-  return {
-    act,
-    biomeName: biome.name,
-    rows,
-    nodes,
-    currentNodeId: null,
-    pendingNodeId: null,
-    visited: [],
-  };
-}
-
-export function mapNodeById(map, id) {
-  return map?.nodes?.find(n => n.id === id) || null;
-}
-
-export function reachableMapNodes(map) {
-  if (!map || !map.rows?.length) return [];
-  if (!map.currentNodeId) return map.rows[0].slice();
-  const cur = mapNodeById(map, map.currentNodeId);
-  return cur ? cur.next.slice() : [];
-}
-
-// ---------- Shrines (Blessing / Curse Trades) ----------
-export const SHRINES = [
-  {
-    id: 'war_altar', ico: '⛩️', title: 'Altar of War',
-    text: 'An iron brazier blazes beside a carved sword. The inscription promises battle-fury to those who bleed.',
-    choices: [
-      { label: '🔥 Blood Blessing (+25% Warband ATK, lose 25% current HP)', tag: 'risk' },
-      { label: '🛡️ Iron Vow (+40 Shield next fight & +30 Base HP to all, -6% ATK)', tag: 'reward' },
-      { label: '🚶 Bow and depart', tag: 'safe' },
-    ],
-  },
-  {
-    id: 'youth_fountain', ico: '⛲', title: 'Shrine of Renewal',
-    text: 'Clear spring water pools in a mossy basin. Drinking restores broken bones, or tempers the mind.',
-    choices: [
-      { label: '💧 Full Restoration (Full heal & revive fallen, -10% Warband ATK)', tag: 'heal' },
-      { label: '✨ Sacred Vigour (+32 XP to every unit, lose 18% current HP)', tag: 'risk' },
-      { label: '🚶 Leave the basin undisturbed', tag: 'safe' },
-    ],
-  },
-  {
-    id: 'fortune_shrine', ico: '🏺', title: 'Shrine of Fortune',
-    text: 'Golden chalices gleam atop a weathered stone plinth. The spirits demand a toll of vitality.',
-    choices: [
-      { label: '👑 Golden Tithe (+30 bonus Crowns & +15% Warband ATK, lose 20% HP)', tag: 'risk' },
-      { label: '🏺 Relic Offering (Claim a random Class Relic, lose 28% current HP)', tag: 'risk' },
-      { label: '🚶 Keep walking', tag: 'safe' },
-    ],
-  },
-  {
-    id: 'titan_forge', ico: '⚒️', title: 'Forge of Titans',
-    text: 'Spectral bellows fan white-hot coals. Any blade or helm thrust inside emerges mightier.',
-    choices: [
-      { label: '⚔️ Tempered Blades (+6 Base ATK to all units, lose 22% current HP)', tag: 'risk' },
-      { label: '🪖 Tempered Helms (+35 Base HP to all & heal +20%, -5% Warband ATK)', tag: 'reward' },
-      { label: '🚶 Step away from the heat', tag: 'safe' },
-    ],
-  },
-];
-
-export function pickShrine(state, rng) {
-  const seen = state.seenShrines || [];
-  const pool = SHRINES.filter(x => !seen.includes(x.id));
-  const list = pool.length ? pool : SHRINES;
-  const sh = list[Math.floor(rng() * list.length)];
-  if (!state.seenShrines) state.seenShrines = [];
-  state.seenShrines.push(sh.id);
-  return sh;
-}
-
-export function applyShrine(state, sh, idx, rng = Math.random) {
-  if (!sh || idx === 2) return { msg: 'You depart the shrine.' };
-  const all = [...state.team, ...(state.bench || [])];
-  if (sh.id === 'war_altar') {
-    if (idx === 0) {
-      hurtCrewPct(state, 0.25);
-      state.atkBuff = +(state.atkBuff + 0.25).toFixed(2);
-      return { msg: 'Blood Blessing: +25% Warband ATK!' };
-    }
-    state.shield = (state.shield || 0) + 40;
-    for (const m of all) m.bonusHp += 30;
-    state.atkBuff = Math.max(0.75, +(state.atkBuff - 0.06).toFixed(2));
-    recalcAll(state);
-    return { msg: 'Iron Vow: +40 Shield & +30 Base HP to all!' };
-  }
-  if (sh.id === 'youth_fountain') {
-    if (idx === 0) {
-      for (const c of all) { c.alive = true; c.hp = c.maxHp; }
-      state.atkBuff = Math.max(0.75, +(state.atkBuff - 0.10).toFixed(2));
-      return { msg: 'Crew fully restored (-10% ATK)!' };
-    }
-    hurtCrewPct(state, 0.18);
-    grantXp(state, 32);
-    return { msg: 'Sacred Vigour: +32 XP to every unit!' };
-  }
-  if (sh.id === 'fortune_shrine') {
-    if (idx === 0) {
-      hurtCrewPct(state, 0.20);
-      state.eventCrowns = (state.eventCrowns || 0) + 30;
-      state.atkBuff = +(state.atkBuff + 0.15).toFixed(2);
-      return { msg: 'Golden Tithe: +30 Crowns & +15% ATK!' };
-    }
-    hurtCrewPct(state, 0.28);
-    const choices = makeRelicChoices(state, rng);
-    const r = choices[0];
-    state.relics.push(r);
-    recalcAll(state);
-    return { msg: 'Shrine Relic: ' + r.ico + ' ' + r.name + '!', relic: r };
-  }
-  if (sh.id === 'titan_forge') {
-    if (idx === 0) {
-      hurtCrewPct(state, 0.22);
-      for (const m of all) m.bonusAtk += 6;
-      recalcAll(state);
-      return { msg: 'Tempered Blades: +6 Base ATK to all!' };
-    }
-    for (const m of all) {
-      m.bonusHp += 35;
-      if (m.alive) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.20);
-    }
-    state.atkBuff = Math.max(0.75, +(state.atkBuff - 0.05).toFixed(2));
-    recalcAll(state);
-    return { msg: 'Tempered Helms: +35 Base HP & +20% Heal!' };
-  }
-  return { msg: 'Onward!' };
-}
-
-// ---------- Treasure Chest Offers (Pick 1 of 3 free loots) ----------
-export function makeTreasureOffers(state, rng) {
-  const f = state.fightNo;
-  const b = state.bonus;
-  const gear = rollGear(f, (b.quality || 0) + 1, rng, 1);
-  const crowns = 22 + f * 2;
-  const xp = 18 + Math.floor(f * 1.2);
-  return [
-    gear,
-    { kind: 'treasureCrowns', crowns, xp, ico: '👑', title: '+' + crowns + ' Crowns & +' + xp + ' XP', sub: 'Instant Royal Treasury & crew XP', cls: 'up' },
-    { kind: 'treasureHoard', val: 0.15, ico: '💎', title: '+15% ATK & +30% Heal', sub: 'Permanent warband buff & field mend', cls: 'recruit' },
-  ];
 }
